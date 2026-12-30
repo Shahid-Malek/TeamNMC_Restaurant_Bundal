@@ -19,7 +19,7 @@ def together(*tasks):
 def test_every_staff_route_needs_the_pin(api):
     """A new route without the PIN has to be added here on purpose."""
     public = {("GET", "/api/tables/{table_id}/public"), ("GET", "/api/menu"), ("POST", "/api/tables/{table_id}/join"),
-              ("GET", "/api/me"), ("POST", "/api/orders"), ("POST", "/api/call"), ("POST", "/api/spin"),
+              ("GET", "/api/me"), ("POST", "/api/orders"), ("POST", "/api/call"), ("POST", "/api/spin"), ("POST", "/api/suggest"),
               ("GET", "/api/bill"), ("POST", "/api/pay"), ("GET", "/api/tables/{table_id}/qr.png"),
               ("POST", "/api/card"), ("POST", "/api/card/reward"), ("GET", "/api/cards/{card_id}"),
               ("GET", "/api/cards/{card_id}/qr.png"), ("GET", "/api/cards/{card_id}/wallet.pkpass")}

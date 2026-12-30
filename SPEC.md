@@ -25,8 +25,9 @@ A restaurant photographs its paper menu and gets a working table-ordering websit
 16. Order limits, a double check for big orders, and cancelling an order in the kitchen
 17. Kitchen alerts for orders without an answer and orders that take too long
 18. Loyalty card with a stamp for each paid visit, also for Apple Wallet
+19. Menu helper: an animated chef that suggests dishes with AI. The guest adds them to the cart
 
-Not today: email receipts, AI food suggestions, real payments, online two-player games, profit (needs dish costs).
+Not today: email receipts, real payments, online two-player games, profit (needs dish costs).
 https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
 ## Stack
 - `backend/`: Python, FastAPI, SQLite (`sqlite3` from the standard library), one server process
@@ -47,7 +48,7 @@ web/public/games/reaction.html
 web/public/review.html
 web/public/food/*.jpg
 ```
-Person B never edits `backend/` or `web/src/`. Everything in `web/public/` is copied into the site as it is, so joining the work means copying these files in.
+Person B never edits `backend/` or `web/src/`, except for the menu helper on the branch `ai-suggestions-bot`: `backend/suggest.py`, `backend/test_suggest.py`, `web/src/bot.js`, `web/public/bot/` and the lines that connect them. Everything in `web/public/` is copied into the site as it is, so joining the work means copying these files in.
 
 ## How B's files connect to the app
 - Each file is a complete HTML page with its own CSS and JavaScript. No libraries, no build step.
@@ -182,6 +183,19 @@ Each dish has an `options` list, stored as JSON text:
 - The draft stays on the owner's device until it is published or thrown away. More photos and dishes can be added to it.
 - Publishing switches the old dishes off. The owner can put them back one by one.
 - Scan and publish error codes: `no_ai_key`, `scan_busy`, `scan_limit`, `photo_too_big`, `bad_photo`, `no_dishes`, `menu_too_long`, `scan_failed`, `price_missing`
+
+## Menu helper
+- The guest writes what they want, such as "4 adults, veg and non-veg". The answer is a short list with quantities, live prices and an estimated total. The guest adds dishes to the cart and sends the order as usual. The helper never orders.
+- Groq (`CHATBOT_MODEL`, or else `GROQ_MODEL`) answers with its own key, `CHATBOT_API_KEY`. Without that key the helper is hidden.
+- The AI gets the messages, its own last answers and the menu without sold-out dishes. It never gets names, tables, locations or device ids.
+- The AI only picks dish ids, quantities and reasons. The server drops unknown and sold-out dishes and limits quantities to the stock. The phone takes names and prices from the menu.
+- Vegetarian requests are recognised by words in the code (English, Hindi, Gujarati) and by the AI. Then the AI does not see other dishes, and dishes with `is_veg` false or null are dropped from the answer. This stays on for the chat until the guest asks for meat.
+- It never says that a dish is safe for an allergy. Such sentences are removed, and the guest is told to ask the staff.
+- To limit the cost: 300 characters per message, the last 6 messages, answers of 900 tokens and 8 dishes at most, 10 requests per guest in 10 minutes, 200 in 24 hours for the restaurant, 3 at once, 15 seconds each. Failed requests count too. `reset-demo` does not reset the 24 hours.
+- The AI is asked outside the database transaction, so orders never wait for it.
+- The chat is kept on the phone (`rb_chat`) and starts again with a new visit.
+- The chef in `web/public/bot/` is cut from the team's picture into four layers: spoon arm, body, free arm and eyes.
+- Error codes: `bot_off`, `bot_busy`, `bot_too_fast`, `bot_limit`, `bot_failed`
 
 ## Revenue calculator (owner panel)
 From real orders:
@@ -340,6 +354,11 @@ CREATE TABLE scans (
   id INTEGER PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE suggestions ( -- one row for each question to the menu helper
+  id INTEGER PRIMARY KEY,
+  guest_id TEXT REFERENCES guests(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 ```
 `order_items.price_paise` is the price of one portion with its extras already added.
 
@@ -352,7 +371,7 @@ Errors always look like `{"error": "message a person can read", "code": "short_c
 | Call | Send | Get back |
 |---|---|---|
 | `GET /api/tables/{id}/public` | | `{"restaurant","table","open","wifi":{"name","password"} or null,"location_check":true}` |
-| `GET /api/menu` | | `{"restaurant","items":[Item],"popular":[dish ids],"offers":[Offer],"gst":{"mode","percent"}}` |
+| `GET /api/menu` | | `{"restaurant","items":[Item],"popular":[dish ids],"offers":[Offer],"gst":{"mode","percent"},"bot":true}` |
 | `POST /api/tables/{id}/join` | `{"device_id"}`, plus `"name"` to set or change it, plus `"lat","lng","accuracy"` when `location_check` is true | `{"guest_id"}` |
 
 ### Customer
@@ -363,6 +382,7 @@ After joining, send the header `X-Guest: <guest_id>`.
 | `GET /api/me` | | `Me` |
 | `POST /api/orders` | `{"items":[OrderLine]}`, plus `"confirmed":true` after `confirm_big`, and `"key"` to make a repeat safe | `{"order_id","waiting":false}` |
 | `POST /api/call` | | `{"ok":true}` |
+| `POST /api/suggest` | `{"messages":[{"role":"guest","text":"Dinner for 4"}],"veg":false}`. An answer of the bot goes back as `"role":"bot"` with its `items` | `{"message","items":[{"id","qty","reason"}],"veg","budget_paise","ask_staff"}` |
 | `POST /api/spin` | | `{"percent":10}` |
 | `GET /api/bill?n=3` | | `Bill` |
 | `POST /api/pay` | `{"n":3,"method":"upi_demo"}`, plus `"amount_paise"` and `"share_no"` to refuse a bill that has changed | `Bill` |
@@ -413,7 +433,7 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 `is_veg` is `null` when unknown, and then no veg or non-veg mark is shown.
 
 ### Error codes the customer page must handle
-`table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bill_changed`, `bad_guest`, `too_many`, `too_fast`, `confirm_big`, `share_paid`, `table_full`, `too_many_requests`, `bad_card`, `card_not_full`, `reward_used`, `loyalty_off`
+`table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bill_changed`, `bad_guest`, `too_many`, `too_fast`, `confirm_big`, `share_paid`, `table_full`, `too_many_requests`, `bad_card`, `card_not_full`, `reward_used`, `loyalty_off`, `bot_off`, `bot_busy`, `bot_too_fast`, `bot_limit`, `bot_failed`
 
 ## Floor plan
 - The Tables tab shows a floor plan or buttons. The choice is kept on that device.
@@ -468,3 +488,4 @@ If late, drop in this order: reaction time, snake, location check, revenue estim
 12. Cancelling an order in the kitchen shows an alert with the reason on the guest's phone
 13. With GST added at 5%, a 100 rupee bill becomes 105 rupees
 14. An order without an answer for 3 minutes rings on the kitchen screen
+15. The menu helper suggests only veg dishes for "veg dinner for 2", and ordering works while it thinks

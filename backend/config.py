@@ -25,6 +25,9 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_MODEL = os.environ.get("GROQ_MODEL") or "qwen/qwen3.8-27b"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+# Dish suggestions for guests, also from Groq. Its own key keeps this apart from the menu scan. Without it the bot is hidden.
+CHATBOT_API_KEY = os.environ.get("CHATBOT_API_KEY", "")
+CHATBOT_MODEL = os.environ.get("CHATBOT_MODEL") or GROQ_MODEL
 # Loyalty card in Apple Wallet: see backend/pass_certs/README.md. Without these the card is only on the web.
 PASS_TYPE_ID = os.environ.get("PASS_TYPE_ID", "")
 APPLE_TEAM_ID = os.environ.get("APPLE_TEAM_ID", "")
