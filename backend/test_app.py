@@ -271,6 +271,33 @@ def test_waiter_call_shows_once_until_done(api, guest):
     assert ok(api.get("/api/kitchen", headers=PIN))["calls"] == []
 
 
+# Open tables, for the owner
+
+def test_the_owner_sees_the_orders_of_every_open_table(api, guest):
+    refused(api.get("/api/visits"), "bad_pin")
+    open_table(api, 2)
+    first = ok(order(api, guest, HALF, qty=2, note="no onion"))["order_id"]
+    gone = ok(order(api, guest, HALF))["order_id"]
+    ok(api.patch(f"/api/orders/{first}", json={"status": "cooking"}, headers=PIN))
+    ok(api.post(f"/api/orders/{gone}/cancel", json={"reason": "Sold out"}, headers=PIN))
+    busy, empty = ok(api.get("/api/visits", headers=PIN))
+    assert (busy["table_id"], busy["guests"], busy["total_paise"], busy["paid_paise"]) == (1, ["Asha"], 44000, 0)
+    assert [(o["id"], o["by"], o["status"], o["reason"]) for o in busy["orders"]] == [
+        (first, "Asha", "cooking", None), (gone, "Asha", "cancelled", "Sold out")]
+    assert busy["orders"][0]["items"] == [{"name": "Paneer Tikka", "qty": 2, "choices": ["Half"], "note": "no onion"}]
+    assert busy["orders"][0]["created_at"].endswith("Z")
+    assert (empty["table_id"], empty["guests"], empty["orders"]) == (2, [], [])
+
+
+def test_a_visit_shows_what_is_paid_and_ends_with_the_last_share(api, guest):
+    serve(api, ok(order(api, guest, HALF))["order_id"])
+    ok(pay(api, guest, n=2))
+    [visit] = ok(api.get("/api/visits", headers=PIN))
+    assert (visit["total_paise"], visit["paid_paise"]) == (22000, 11000)
+    ok(pay(api, guest, n=2))
+    assert ok(api.get("/api/visits", headers=PIN)) == []
+
+
 # Spin
 
 def test_second_spin_is_refused(api, guest):
@@ -346,6 +373,7 @@ def test_revenue_adds_up(api, guest, monkeypatch):
         "received_paise": 61200 + 11000,
         "pending_paise": 11000,
         "discount_paise": 6800,
+        "gst_paise": 0,
         "tables_served": 1,
         "average_paise": 61200,
         "by_dish": [{"name": "Paneer Tikka", "qty": 3, "amount_paise": 90000}],
@@ -360,6 +388,7 @@ def test_reset_clears_visits_and_keeps_the_menu(api, guest):
     ok(api.post("/api/reset-demo", headers=PIN))
     refused(api.get("/api/me", headers=guest), "bad_guest")
     assert len(ok(api.get("/api/menu"))["items"]) == 12
-    assert ok(api.get("/api/kitchen", headers=PIN)) == {"orders": [], "calls": []}
+    kitchen = ok(api.get("/api/kitchen", headers=PIN))
+    assert (kitchen["orders"], kitchen["calls"]) == ([], [])
     open_table(api)
     ok(api.post("/api/spin", headers=join(api)))

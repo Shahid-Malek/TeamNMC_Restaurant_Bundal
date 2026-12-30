@@ -69,7 +69,8 @@ def size(half, full):
 def test_scan_returns_a_draft_and_saves_nothing(api, ai):
     assert ok(scan(api)) == {"items": [{"name": "Dal Tadka", "description": "", "category": "Mains",
                                        "price_paise": 19000, "is_veg": True, "image": "dal", "stock": 20,
-                                       "options": []}]}
+                                       "options": [], "recommended": False, "special": False,
+                                       "special_paise": None}], "offers": []}
     assert ai.calls == ["groq"]
     assert len(ok(api.get("/api/menu"))["items"]) == 12
 

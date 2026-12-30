@@ -17,7 +17,7 @@
     position: relative; width: min(92vw, 380px, max(230px, 100dvh - 356px)); /* 356px = everything but the board, so the arrows stay on screen */
     aspect-ratio: 1; margin: 0 auto;
     border-radius: 20px; padding: 6px;
-    background: linear-gradient(160deg, #2A2E36, #15171B 70%);
+    background: linear-gradient(160deg, #264438, #14241E 70%);
     border: 1px solid var(--line);
     box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 24px 50px rgba(0,0,0,.6), 0 0 40px rgba(52,211,153,.08);
   }
@@ -44,7 +44,7 @@
   .arcade .pad button { padding: 0; min-height: 0; border-radius: 14px; touch-action: none; }
   .pad button svg { width: 24px; height: 24px; }
   .pad .up { grid-area: 1 / 2; } .pad .left { grid-area: 2 / 1; } .pad .right { grid-area: 2 / 3; } .pad .down { grid-area: 3 / 2; }
-  .pad .hub { grid-area: 2 / 2; border-radius: 50%; margin: 10px 17px; background: radial-gradient(circle at 40% 35%, #2B2F38, #15171B); box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+  .pad .hub { grid-area: 2 / 2; border-radius: 50%; margin: 10px 17px; background: radial-gradient(circle at 40% 35%, #27463A, #14241E); box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
   .arcade .pad button.held { transform: translateY(1px) scale(.96); filter: brightness(1.25); }
 </style>
 </head>
@@ -189,7 +189,7 @@ function resize() {
   bg = document.createElement('canvas'); bg.width = bg.height = S;
   const b = bg.getContext('2d');
   const g = b.createRadialGradient(S / 2, S * .35, 0, S / 2, S / 2, S * .75);
-  g.addColorStop(0, '#1A1D23'); g.addColorStop(1, '#0D0E11');
+  g.addColorStop(0, '#192C25'); g.addColorStop(1, '#0D1713');
   b.fillStyle = g; b.fillRect(0, 0, S, S);
   for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if ((x + y) % 2) { b.fillStyle = 'rgba(255,255,255,.018)'; b.fillRect(x * C, y * C, C, C); }
   b.strokeStyle = 'rgba(255,255,255,.035)'; b.lineWidth = 1;
@@ -207,10 +207,10 @@ function drawApple(now) {
   const gold = foodKind === 'gold';
   const x = (food[0] + .5) * C, y = (food[1] + .5) * C, r = C * (gold ? .46 : .42) * born * pop * (1 + pulse);
   ctx.save();
-  ctx.shadowColor = gold ? 'rgba(246,174,45,.9)' : 'rgba(240,64,90,.75)'; ctx.shadowBlur = C * (gold ? .9 : .6);
+  ctx.shadowColor = gold ? 'rgba(233,221,201,.9)' : 'rgba(221,169,113,.75)'; ctx.shadowBlur = C * (gold ? .9 : .6);
   const g = ctx.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r);
-  if (gold) { g.addColorStop(0, '#FFF6CF'); g.addColorStop(.45, '#F6AE2D'); g.addColorStop(1, '#93600A'); }
-  else { g.addColorStop(0, '#FF8A9A'); g.addColorStop(.45, '#E8243F'); g.addColorStop(1, '#8E0F22'); }
+  if (gold) { g.addColorStop(0, '#FFFFFF'); g.addColorStop(.45, '#E9DDC9'); g.addColorStop(1, '#BFAE8E'); }
+  else { g.addColorStop(0, '#F0CDA4'); g.addColorStop(.45, '#C68B52'); g.addColorStop(1, '#7A4C22'); }
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   ctx.shadowBlur = 0;
   ctx.strokeStyle = '#6B4A2A'; ctx.lineWidth = C * .07; ctx.lineCap = 'round';
@@ -329,7 +329,7 @@ function drawFx(dt) {
     const a = p.life / p.max;
     if (p.text) {
       p.y -= dt * C * .0035;
-      ctx.globalAlpha = a; ctx.fillStyle = '#FFE29A'; ctx.font = `900 ${C * p.size}px ${FONT}`;
+      ctx.globalAlpha = a; ctx.fillStyle = '#F7F0E2'; ctx.font = `900 ${C * p.size}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.fillText(p.text, p.x, p.y);
     } else {
       p.vx *= .92; p.vy *= .92; p.x += p.vx * dt; p.y += p.vy * dt;
@@ -341,7 +341,7 @@ function drawFx(dt) {
 
 function burst(cell, gold) {
   if (REDUCED) return;
-  const x = (cell[0] + .5) * C, y = (cell[1] + .5) * C, colors = gold ? ['#FFE29A', '#F6AE2D', '#FFFFFF'] : ['#FF8A9A', '#FFE29A'];
+  const x = (cell[0] + .5) * C, y = (cell[1] + .5) * C, colors = gold ? ['#F7F0E2', '#E9DDC9', '#FFFFFF'] : ['#F0CDA4', '#F7F0E2'];
   for (let i = 0; i < (gold ? 20 : 10); i++) {
     const a = Math.random() * Math.PI * 2, v = C * (.004 + Math.random() * (gold ? .009 : .006));
     fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: gold ? 600 : 420, max: gold ? 600 : 420, c: colors[i % colors.length] });

@@ -17,11 +17,23 @@ function build(element, props = {}, children) {
   return element;
 }
 
-/** Replace what is on screen, keeping keyboard focus on the element with the same id. */
+/** Replace what is on screen, keeping keyboard focus and sideways scrolling on elements with the same id. */
 export function draw(parent, ...children) {
   const focused = parent.contains(document.activeElement) && document.activeElement.id;
+  const scrolled = [...parent.querySelectorAll("[id]")].filter((element) => element.scrollLeft).map(({ id, scrollLeft }) => [id, scrollLeft]);
   parent.replaceChildren(...children.flat().filter(Boolean));
-  if (focused) document.getElementById(focused)?.focus();
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+  for (const [id, left] of scrolled) document.getElementById(id)?.scrollTo({ left, behavior: "instant" });
+}
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Draw something new with a short movement, where the browser can. */
+export function transition(task) {
+  if (!document.startViewTransition || calm.matches || document.hidden || document.querySelector("dialog[open]")) return task();
+  const change = document.startViewTransition(task);
+  change.ready.catch(() => {}); // skipped because another one started
+  return change.updateCallbackDone;
 }
 
 /** Call the server. `body` is sent as JSON, or as it is when it is a photo. Failures throw an Error with the message to show and a `code`. */
@@ -99,7 +111,7 @@ export function toast(message) {
   document.getElementById("toast")?.remove();
   const box = h("p", {
     id: "toast", role: "alert",
-    class: "fixed inset-x-4 top-4 z-50 mx-auto max-w-md rounded-card bg-ink p-4 text-center font-semibold text-bg shadow-lg ring-2 ring-highlight",
+    class: "arrive fixed inset-x-4 top-4 z-50 mx-auto max-w-md rounded-card bg-ink p-4 text-center font-semibold text-bg shadow-lg ring-2 ring-highlight",
   }, message);
   // An open dialog covers the page, so the message has to go inside it.
   ([...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body).append(box);
@@ -107,9 +119,10 @@ export function toast(message) {
 }
 
 export function openDialog(title, content, style = "sheet") {
-  const dialog = h("dialog", { class: style, "aria-label": title, onclose: () => dialog.remove() },
+  const leave = () => Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished)).then(() => dialog.remove());
+  const dialog = h("dialog", { class: style, "aria-label": title, onclose: leave },
     h("div", { class: "mb-4 flex items-center justify-between gap-4" },
-      h("h2", { class: "text-xl font-bold" }, title),
+      h("h2", { class: "title min-w-0 wrap-anywhere" }, title),
       h("button", { type: "button", class: "btn shrink-0", onclick: () => dialog.close() }, "Close")),
     content);
   document.body.append(dialog);

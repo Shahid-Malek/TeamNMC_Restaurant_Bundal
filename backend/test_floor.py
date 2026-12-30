@@ -40,8 +40,7 @@ def test_a_saved_floor_comes_back_the_same(api):
     plan |= {"style": "checks", "width": 1500, "height": 900,
              "fixtures": [{"kind": "wall", "x": 500, "y": 400, "w": 250, "h": 15, "angle": 45}]}
     plan["tables"][0] |= {"label": "Window seat", "seats": 6, "shape": "round", "x": 210, "angle": 315}
-    assert ok(save(api, plan)) == plan
-    assert floor(api) == plan
+    assert ok(save(api, plan)) == floor(api) == plan | {"version": plan["version"] + 1}
 
 
 def test_a_new_table_gets_its_own_qr_and_can_be_opened(api):
@@ -57,7 +56,7 @@ def test_a_new_table_gets_its_own_qr_and_can_be_opened(api):
 def test_a_removed_table_is_gone_and_its_number_is_not_used_again(api):
     plan = floor(api)
     plan["tables"].pop()
-    ok(save(api, plan))
+    plan = ok(save(api, plan))
     refused(api.get("/api/tables/6/public"), "not_found")
     refused(api.post("/api/tables/6/open", headers=PIN), "not_found")
     plan["tables"].append(new_table())

@@ -340,6 +340,7 @@ export function editor(refresh) {
       choose(nameless.key);
       throw new Error("Give this table a name first.");
     }
+    if (clashes().length) throw new Error("Some things overlap. Move the ones with a red outline first.");
     await asStaff("/api/floor", { method: "PUT", body: draft });
     draft = null;
     await refresh();

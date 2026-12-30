@@ -24,9 +24,10 @@ function totals(revenue) {
       row("Received", money(revenue.received_paise)),
       row("Pending at open tables", money(revenue.pending_paise)),
       row("Discounts given", money(revenue.discount_paise)),
+      revenue.gst_paise > 0 && row("GST in these bills", money(revenue.gst_paise)),
       row("Tables served", revenue.tables_served),
       row("Average bill per table", revenue.tables_served ? money(revenue.average_paise) : "No table has paid yet")),
-    h("p", { class: "text-sm text-muted" }, "This is revenue, not profit."));
+    h("p", { class: "text-sm text-muted" }, "This is revenue, not profit. Cancelled orders are not counted."));
 }
 
 function estimatePanel() {
@@ -62,7 +63,7 @@ function lowStock(dishes) {
 }
 
 function byDish(dishes) {
-  return panel("Revenue by dish, before discounts", dishes.length
+  return panel("Revenue by dish, before discounts and GST", dishes.length
     ? h("dl", { class: "divide-y divide-line" }, dishes.map((dish) => row(`${dish.qty} × ${dish.name}`, money(dish.amount_paise))))
     : h("p", {}, "Nothing ordered yet."));
 }

@@ -9,7 +9,7 @@
   .stage { position: relative; width: min(88vw, 360px, 56dvh); aspect-ratio: 1; margin: 4px auto 0; }
   .stage::before { /* floor shadow and a warm halo behind the wheel */
     content: ''; position: absolute; inset: 3%; border-radius: 50%;
-    box-shadow: 0 26px 50px rgba(0,0,0,.65), 0 0 70px rgba(216,36,63,.20);
+    box-shadow: 0 26px 50px rgba(0,0,0,.65), 0 0 70px rgba(198,139,82,.20);
   }
   #frame { position: absolute; inset: 0; width: 100%; height: 100%; }
   #wheel { position: absolute; inset: 8.5%; width: 83%; height: 83%; border-radius: 50%; will-change: transform; }
@@ -22,8 +22,8 @@
   .hub {
     position: absolute; inset: 0; margin: auto; width: 21%; height: 21%; border-radius: 50%;
     display: grid; place-items: center;
-    background: radial-gradient(circle at 34% 28%, #FFFFFF 0, #D9DCE3 16%, #8A8F99 55%, #33363D 100%);
-    box-shadow: 0 6px 14px rgba(0,0,0,.6), inset 0 -3px 6px rgba(0,0,0,.45), 0 0 0 3px #15171B, 0 0 0 5px var(--accent-lo);
+    background: radial-gradient(circle at 34% 28%, #FFFFFF 0, #D9DCE3 16%, #8A8F99 55%, #2C4F41 100%);
+    box-shadow: 0 6px 14px rgba(0,0,0,.6), inset 0 -3px 6px rgba(0,0,0,.45), 0 0 0 3px #14241E, 0 0 0 5px var(--accent-lo);
   }
   .hub span {
     width: 64%; height: 64%; border-radius: 50%; display: grid; place-items: center;
@@ -38,7 +38,7 @@
   .pointer svg { display: block; width: 100%; transform-origin: 50% 30%; }
   #status { min-height: 1.4em; }
   .result-card .big.win {
-    background: linear-gradient(180deg, #FFE7A8, var(--accent) 60%, var(--accent-lo));
+    background: linear-gradient(180deg, #F7F0E2, var(--accent) 60%, var(--accent-lo));
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   #result { place-items: end center; padding-bottom: max(20px, env(safe-area-inset-bottom)); } /* keep the winning slice in view */
@@ -60,12 +60,12 @@
     <div class="pointer" aria-hidden="true">
       <svg viewBox="0 0 40 60">
         <defs>
-          <linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="#FFE29A"/><stop offset=".5" stop-color="#F6AE2D"/><stop offset="1" stop-color="#B8770F"/></linearGradient>
-          <radialGradient id="ps" cx=".35" cy=".3"><stop offset="0" stop-color="#FFF"/><stop offset=".5" stop-color="#9AA0AA"/><stop offset="1" stop-color="#3A3E46"/></radialGradient>
+          <linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="#F7F0E2"/><stop offset=".5" stop-color="#E9DDC9"/><stop offset="1" stop-color="#9A6636"/></linearGradient>
+          <radialGradient id="ps" cx=".35" cy=".3"><stop offset="0" stop-color="#FFF"/><stop offset=".5" stop-color="#9AA0AA"/><stop offset="1" stop-color="#32594A"/></radialGradient>
         </defs>
-        <path d="M20 1C31 1 39 9 39 19 39 30 20 59 20 59S1 30 1 19C1 9 9 1 20 1Z" fill="url(#pg)" stroke="#5A3A05" stroke-width="1.5"/>
+        <path d="M20 1C31 1 39 9 39 19 39 30 20 59 20 59S1 30 1 19C1 9 9 1 20 1Z" fill="url(#pg)" stroke="#5B3A18" stroke-width="1.5"/>
         <path d="M20 5C28 5 34 11 34 18" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="20" cy="18" r="5.5" fill="url(#ps)" stroke="#2A2C31"/>
+        <circle cx="20" cy="18" r="5.5" fill="url(#ps)" stroke="#244036"/>
       </svg>
     </div>
   </div>
@@ -91,9 +91,9 @@ const SEGMENTS = [10, 0, 5, 0, 5, 0, 10, 0, 5, 0];
 const SEG = 360 / SEGMENTS.length;
 const FINAL = ['already_spun', 'bill_locked', 'table_closed']; // errors a retry can't fix
 const LOOK = { // radial stops centre -> rim, label colour, two-line label
-  10: { stops: ['#6E0C1C', '#C51D38', '#E8384F', '#9E1329'], ink: '#FFFFFF', big: '10%', small: 'OFF' },
-  5:  { stops: ['#7A4E0C', '#DB9420', '#FFC54F', '#C08017'], ink: '#2A1A00', big: '5%', small: 'OFF' },
-  0:  { stops: ['#0F1114', '#20232A', '#2D3139', '#1A1D22'], ink: '#F6AE2D', big: '★', small: 'NO PRIZE' },
+  10: { stops: ['#7A4C22', '#C68B52', '#DDA971', '#A06C38'], ink: '#12231C', big: '10%', small: 'OFF' },
+  5:  { stops: ['#36493A', '#71836A', '#8FA386', '#5B6C55'], ink: '#F7F4ED', big: '5%', small: 'OFF' },
+  0:  { stops: ['#0F1B16', '#1E352C', '#28483C', '#192C24'], ink: '#E9DDC9', big: '★', small: 'NO PRIZE' },
 };
 const VMAX = 1.2;      // top speed, degrees per ms (about 3.3 turns a second)
 const ACCEL_MS = 700;  // time to reach top speed
@@ -155,10 +155,10 @@ function drawWheel() {
     ctx.beginPath(); ctx.moveTo(c * r * .2, s * r * .2); ctx.lineTo(c * r, s * r); ctx.stroke();
     const px = c * r * .93, py = s * r * .93, pr = r * .026;
     const pg = ctx.createRadialGradient(px - pr * .4, py - pr * .4, 0, px, py, pr);
-    pg.addColorStop(0, '#FFFFFF'); pg.addColorStop(.5, '#A3A8B2'); pg.addColorStop(1, '#3A3E46');
+    pg.addColorStop(0, '#FFFFFF'); pg.addColorStop(.5, '#A3A8B2'); pg.addColorStop(1, '#32594A');
     ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.lineWidth = r * .02; ctx.strokeStyle = '#C9861A';
+  ctx.lineWidth = r * .02; ctx.strokeStyle = '#C68B52';
   ctx.beginPath(); ctx.arc(0, 0, r * .2, 0, Math.PI * 2); ctx.stroke();
   ctx.lineWidth = r * .025; ctx.strokeStyle = 'rgba(0,0,0,.55)';
   ctx.beginPath(); ctx.arc(0, 0, r - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
@@ -171,11 +171,11 @@ function drawFrame() {
   const ctx = fctx, R = fR;
   ctx.clearRect(-R, -R, R * 2, R * 2);
   const metal = ctx.createLinearGradient(0, -R, 0, R);
-  metal.addColorStop(0, '#4A4F59'); metal.addColorStop(.45, '#24272D'); metal.addColorStop(1, '#101114');
+  metal.addColorStop(0, '#3F715E'); metal.addColorStop(.45, '#203A30'); metal.addColorStop(1, '#0F1B17');
   ctx.fillStyle = metal; ctx.beginPath(); ctx.arc(0, 0, R * .985, 0, Math.PI * 2); ctx.fill();
   ctx.lineWidth = R * .008; ctx.strokeStyle = 'rgba(255,255,255,.18)';
   ctx.beginPath(); ctx.arc(0, 0, R * .98, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); // top highlight
-  ctx.lineWidth = R * .018; ctx.strokeStyle = '#C9861A';
+  ctx.lineWidth = R * .018; ctx.strokeStyle = '#C68B52';
   ctx.beginPath(); ctx.arc(0, 0, R * .84, 0, Math.PI * 2); ctx.stroke();
   for (let i = 0; i < BULBS; i++) {
     const a = i / BULBS * Math.PI * 2 - Math.PI / 2, x = Math.cos(a) * R * .913, y = Math.sin(a) * R * .913, br = R * .03;
@@ -184,8 +184,8 @@ function drawFrame() {
       : bulbMode === 'win' ? bulbStep % 2 === 0
       : (i + Math.floor(bulbStep / 9)) % 2 === 0;
     const g = ctx.createRadialGradient(x - br * .3, y - br * .3, 0, x, y, br);
-    if (on) { g.addColorStop(0, '#FFFFFF'); g.addColorStop(.35, '#FFE29A'); g.addColorStop(1, '#E09A22'); ctx.shadowColor = 'rgba(255,196,80,.95)'; ctx.shadowBlur = R * .06; }
-    else { g.addColorStop(0, '#8A7650'); g.addColorStop(1, '#3E3320'); ctx.shadowBlur = 0; }
+    if (on) { g.addColorStop(0, '#FFFFFF'); g.addColorStop(.35, '#F7F0E2'); g.addColorStop(1, '#DDA971'); ctx.shadowColor = 'rgba(255,196,80,.95)'; ctx.shadowBlur = R * .06; }
+    else { g.addColorStop(0, '#6F6A52'); g.addColorStop(1, '#22332A'); ctx.shadowBlur = 0; }
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2); ctx.fill();
   }
   ctx.shadowBlur = 0;
@@ -342,7 +342,7 @@ function confetti() {
   const c = $('fx'), dpr = window.devicePixelRatio || 1, ctx = c.getContext('2d');
   c.width = innerWidth * dpr; c.height = innerHeight * dpr; ctx.scale(dpr, dpr);
   const box = wheel.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
-  const colors = ['#F6AE2D', '#FFE29A', '#D8243F', '#FFFFFF'];
+  const colors = ['#E9DDC9', '#F7F0E2', '#C68B52', '#FFFFFF'];
   const bits = Array.from({ length: 80 }, () => {
     const a = -Math.PI / 2 + (Math.random() - .5) * 2.4, v = 6 + Math.random() * 7;
     return { x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: Math.random() * 6, vr: (Math.random() - .5) * .4,

@@ -23,10 +23,23 @@ def transaction():
         yield con
 
 
+def add_missing_columns(con):
+    """Bring a database from an older version up to schema.sql. A new column needs a default or allows NULL."""
+    with closing(sqlite3.connect(":memory:")) as fresh:
+        fresh.executescript(SCHEMA.read_text())
+        for (table,) in fresh.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+            have = {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}
+            for _, name, kind, not_null, default, _ in fresh.execute(f"PRAGMA table_info({table})").fetchall():
+                if name not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}"
+                                + (" NOT NULL" if not_null else "") + (f" DEFAULT {default}" if default else ""))
+
+
 def init():
     with transaction() as con:
         for statement in SCHEMA.read_text().split(";"):
             con.execute(statement)
+        add_missing_columns(con)
         if not con.execute("SELECT 1 FROM settings").fetchone():
             seed(con)
         if not con.execute("SELECT 1 FROM floor").fetchone():  # also a database from before the floor plan

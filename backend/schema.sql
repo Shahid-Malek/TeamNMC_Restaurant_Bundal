@@ -4,7 +4,13 @@ CREATE TABLE IF NOT EXISTS settings (
   lat REAL, lng REAL,
   radius_m INTEGER NOT NULL DEFAULT 200,
   gps_on INTEGER NOT NULL DEFAULT 1,
-  wifi_name TEXT, wifi_password TEXT, review_url TEXT
+  wifi_name TEXT, wifi_password TEXT, review_url TEXT,
+  gst_mode TEXT NOT NULL DEFAULT 'off' CHECK (gst_mode IN ('off','included','added')),
+  gst_percent INTEGER NOT NULL DEFAULT 5,
+  max_portions INTEGER NOT NULL DEFAULT 30,
+  max_orders INTEGER NOT NULL DEFAULT 5,
+  big_portions INTEGER NOT NULL DEFAULT 15,
+  turnaround_min INTEGER NOT NULL DEFAULT 20
 );
 CREATE TABLE IF NOT EXISTS tables (
   id INTEGER PRIMARY KEY,
@@ -15,7 +21,8 @@ CREATE TABLE IF NOT EXISTS floor (
   style TEXT NOT NULL,
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,
-  fixtures TEXT NOT NULL DEFAULT '[]'
+  fixtures TEXT NOT NULL DEFAULT '[]',
+  version INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS places (
   table_id INTEGER PRIMARY KEY REFERENCES tables(id),
@@ -31,7 +38,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   table_id INTEGER NOT NULL REFERENCES tables(id),
   split_n INTEGER,
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  closed_at TEXT
+  closed_at TEXT,
+  terms TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_session ON sessions(table_id) WHERE closed_at IS NULL;
 CREATE TABLE IF NOT EXISTS guests (
@@ -51,6 +59,18 @@ CREATE TABLE IF NOT EXISTS menu_items (
   image TEXT NOT NULL DEFAULT 'default',
   stock INTEGER NOT NULL DEFAULT 20 CHECK (stock >= 0),
   options TEXT NOT NULL DEFAULT '[]',
+  active INTEGER NOT NULL DEFAULT 1,
+  recommended INTEGER NOT NULL DEFAULT 0,
+  special INTEGER NOT NULL DEFAULT 0,
+  special_paise INTEGER
+);
+CREATE TABLE IF NOT EXISTS offers (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  percent INTEGER,
+  category TEXT,
+  min_paise INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS orders (
@@ -58,7 +78,10 @@ CREATE TABLE IF NOT EXISTS orders (
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   guest_id TEXT NOT NULL REFERENCES guests(id),
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','cooking','ready','served')),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  held INTEGER NOT NULL DEFAULT 0,
+  cancel_reason TEXT,
+  key TEXT
 );
 CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY,

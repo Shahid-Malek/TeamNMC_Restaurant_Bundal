@@ -12,7 +12,14 @@
   --muted: color-mix(in srgb, #827f75 70%, var(--ink));
   --danger-text: color-mix(in srgb, var(--danger) 75%, var(--ink));
   --ok: #244b3c; --radius: 12px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: "Anek Latin", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Rozha One", Georgia, serif;
+}
+
+:root {
+  /* The jali: carved lattice of eight-pointed stars, as in the screens of Indian palaces. Used as a mask, so it takes any colour. */
+  --jali: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cpath d='M64 32L54.6 41.4V54.6H41.4L32 64L22.6 54.6H9.4V41.4L0 32L9.4 22.6V9.4H22.6L32 0L41.4 9.4H54.6V22.6Z' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E");
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); /* one feel for everything that moves */
 }
 
 @theme inline {
@@ -33,28 +40,51 @@
   --color-danger-text: var(--danger-text);
   --radius-card: var(--radius);
   --font-sans: var(--font);
+  --font-display: var(--display);
 }
 
 @layer base {
-  body { @apply bg-page text-ink font-sans; }
+  html { scroll-padding-top: 8.5rem; }
+  body { @apply bg-page text-ink font-sans; -webkit-tap-highlight-color: transparent; }
   body.dark-panel { @apply bg-panel text-page; }
   button, summary, label:has(input) { @apply cursor-pointer; }
   button:disabled { @apply cursor-not-allowed; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  dialog::backdrop { background: color-mix(in srgb, var(--panel) 60%, transparent); }
+  button, a, label:has(input) { touch-action: manipulation; } 
 }
 
 @layer components {
-  .btn, .btn-main { @apply min-h-11 rounded-card border border-secondary bg-bg px-4 font-semibold text-ink hover:bg-page disabled:opacity-50; }
+  .btn, .btn-main { @apply min-h-11 rounded-card border border-secondary bg-bg px-4 font-semibold text-ink hover:bg-page disabled:opacity-50; transition: transform 0.35s var(--ease), background-color 0.2s; }
+  .btn:not(:disabled):active, .btn-main:not(:disabled):active { transform: scale(0.97); transition-duration: 0.08s; }
   .btn-main { @apply border-brand bg-brand text-on-brand hover:bg-panel; }
   .card { @apply rounded-card border border-line bg-bg; }
+  .title { @apply font-display text-3xl leading-tight font-normal text-balance; }
 
   /* A row of buttons where one is chosen. */
   .switch { @apply inline-flex flex-wrap gap-1 rounded-card border border-line bg-highlight p-1; }
-  .switch button { @apply min-h-11 grow rounded-[calc(var(--radius)-4px)] px-3 font-semibold; }
+  .switch button { @apply min-h-11 grow rounded-[calc(var(--radius)-4px)] px-3 font-semibold; transition: background-color 0.25s, color 0.25s; }
   .switch [aria-pressed="true"] { @apply bg-brand text-on-brand; }
   .field { @apply min-h-12 w-full rounded-card border border-muted bg-bg px-3 text-base; }
-  .sheet { @apply fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-bg p-5 text-ink sm:bottom-auto sm:top-[8vh] sm:max-h-[84vh] sm:rounded-2xl; }
+  .sheet { @apply fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl bg-bg p-5 text-ink [--from:100%] sm:bottom-auto sm:top-[8vh] sm:max-h-[84vh] sm:rounded-2xl sm:[--from:2rem]; }
+
+  /* The lattice over a dark or copper area. The parent needs `relative`. */
+  .jali { @apply pointer-events-none absolute inset-0 bg-accent; mask: var(--jali) center / 4rem; }
+  /* Fades out where the words are. */
+  .jali-top { mask: var(--jali) center top / 4rem, linear-gradient(transparent 3.5rem, #000 8rem, transparent 62%); mask-composite: intersect; }
+
+  /* Top of the menu: two carved doors that open as the guest scrolls into the menu. */
+  .hero { @apply relative -mx-4 -mt-4 mb-5 grid h-64 place-items-center overflow-hidden bg-brand px-8 text-center text-on-brand; }
+  .hero-door { @apply w-1/2 opacity-80; }
+  .hero-door:first-child { @apply right-auto left-0 border-r border-accent; mask-position: right center; }
+  .hero-door:nth-child(2) { @apply right-0 left-auto; mask-position: left center; }
+  .hero-name { @apply relative grid gap-3 rounded-card bg-brand px-6 py-5; box-shadow: 0 0 1.25rem 0.75rem var(--brand); }
+
+  /* Menu sections: stays under the header and follows along. */
+  .rail-nav { @apply sticky top-[4.25rem] z-[9] -mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-line bg-page/95 px-3 backdrop-blur-sm; scrollbar-width: none; }
+  .rail-nav a { @apply relative min-h-12 shrink-0 px-3 py-3 font-semibold whitespace-nowrap text-muted; transition: color 0.3s; }
+  .rail-nav a::after { content: ""; @apply absolute inset-x-3 bottom-0 h-0.5 origin-left bg-accent; transform: scaleX(0); transition: transform 0.45s var(--ease); }
+  .rail-nav a[aria-current] { @apply text-ink; }
+  .rail-nav a[aria-current]::after { transform: none; }
 
   /* The paper kitchen ticket: the same object for the customer, the kitchen and the bill. */
   .ticket { @apply relative mb-6 bg-bg p-4 text-ink; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.2)); }
@@ -65,8 +95,104 @@
       linear-gradient(to bottom left, var(--bg) 50%, transparent 51%) 0 0 / 14px 7px;
   }
 
+  /* Kitchen: a steel ticket rail, and dockets whose top edge shows how long the guest has waited. */
+  .rail {
+    @apply relative z-10 flex justify-between rounded-lg px-4 py-2 text-xl font-extrabold text-panel;
+    background: linear-gradient(#eef0ea, #b9c1b6 45%, #929d90 55%, #c5ccc1);
+    box-shadow: 0 6px 10px -4px rgb(0 0 0 / 0.55);
+  }
+  .docket { @apply -mt-1 scroll-mt-40 p-0 px-4 pb-4; }
+  .docket-head { @apply -mx-4 grid gap-1 bg-highlight px-4 pt-5 pb-3; }
+  .docket[data-age="slow"] .docket-head { @apply bg-accent text-on-accent; }
+  .docket[data-age="late"] .docket-head { @apply bg-danger-text text-bg; }
+  .drop { animation: drop 0.6s var(--ease); }
+  /* An order that nobody has answered, or that takes too long. */
+  .docket[data-alert]::before { content: ""; @apply pointer-events-none absolute inset-0 border-4 border-danger; animation: alarm 1.1s ease-in-out infinite alternate; }
+  .alert-bar { @apply sticky top-2 z-20 flex flex-wrap gap-x-10 gap-y-2 rounded-card bg-danger-text px-4 py-3 text-bg shadow-lg; }
+
   .veg, .nonveg { @apply inline-grid size-4 shrink-0 place-items-center border-2; color: #1e7d4f; border-color: currentColor; }
   .nonveg { color: #8a3b12; }
   .veg::after, .nonveg::after { content: ""; @apply size-2 rounded-full bg-current; }
   .nonveg::after { @apply rounded-none; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+  /* Offers on the guest's phone: tall cards, one swipe each, the next one peeking in. */
+  .offer-screen { @apply fixed inset-0 m-0 [--from:0] h-dvh max-h-none w-screen max-w-none flex-col bg-panel px-0 pt-5 text-page open:flex [&>div:first-child]:px-5; }
+  .offer-track { @apply flex min-h-0 snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-[7vw] sm:px-[calc(50vw-11rem)]; scrollbar-width: none; }
+  .offer-card { @apply relative isolate flex w-full max-w-88 shrink-0 snap-center flex-col gap-4 overflow-y-auto rounded-2xl p-6 wrap-anywhere; }
+  .offer-number { @apply grid gap-3 text-[7rem] leading-[0.8] font-black tracking-[-0.04em] whitespace-nowrap tabular-nums; }
+  .offer-number span { @apply text-6xl tracking-normal; }
+  .offer-title { @apply font-display text-5xl leading-none text-balance; }
+
+  .arrive { animation: arrive 0.6s var(--ease); }
+  .bump { animation: bump 0.45s var(--ease); }
+  .fill { @apply origin-left; animation: fill 0.8s var(--ease); }
+  .busy { @apply relative overflow-hidden; }
+  .busy::after { content: ""; @apply absolute inset-y-0 left-0 w-1/3 bg-highlight; animation: sweep 1.8s ease-in-out infinite; }
+}
+
+/* Cards settle into place as they are swiped to the middle. Browsers without scroll timelines just show them. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .offer-card { animation-name: settle; animation-timeline: view(inline); }
+  }
+}
+@keyframes settle {
+  0% { transform: translateY(2rem) rotate(3deg); }
+  50% { transform: none; }
+  100% { transform: translateY(2rem) rotate(-3deg); }
+}
+@keyframes alarm { from { opacity: 0.25; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(1rem); } }
+@keyframes bump { 40% { transform: scale(1.035); } }
+@keyframes fill { from { transform: scaleX(0); } }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@keyframes drop { from { transform: translateY(-2.5rem); clip-path: inset(2.5rem 0 -1rem); } }
+
+/* Scroll-linked motion. It follows the finger and never takes over the scrolling. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  @supports (animation-timeline: scroll()) {
+    /* Written out, because the build joins the short form with the timeline and browsers refuse that. */
+    .hero-door, .hero-name, .before-hero, .after-hero, .rise, .offer-card { animation-duration: 1ms; animation-timing-function: linear; animation-fill-mode: both; }
+    .hero-door { animation-name: open-left; animation-timeline: scroll(root); animation-range: 0 14rem; }
+    .hero-door:nth-child(2) { animation-name: open-right; }
+    .hero-name { animation-name: sink; animation-timeline: scroll(root); animation-range: 0 16rem; }
+    .before-hero { animation-name: lift; animation-timeline: scroll(root); animation-range: 9rem 13rem; }
+    .after-hero { animation-name: appear; animation-timeline: scroll(root); animation-range: 9rem 13rem; }
+    .rise { animation-name: rise; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+  }
+}
+@keyframes open-left { to { transform: translateX(-100%); } }
+@keyframes open-right { to { transform: translateX(100%); } }
+@keyframes sink { to { transform: translateY(5rem) scale(0.92); opacity: 0; } }
+@keyframes lift { from { transform: translateY(0.65rem); } }
+@keyframes appear { from { opacity: 0; transform: translateY(0.4rem); } }
+@keyframes rise { from { opacity: 0.3; transform: translateY(1.5rem); } }
+
+/* Sheets rise, and fall when they are closed. lib.js removes them after that. */
+dialog {
+  opacity: 0; transform: translateY(var(--from, 2rem));
+  transition: opacity 0.3s, transform 0.5s var(--ease), display 0.5s allow-discrete, overlay 0.5s allow-discrete;
+}
+dialog[open] { opacity: 1; transform: none; }
+dialog:not([open]) { pointer-events: none; } /* a double tap must not press a button of a sheet that is leaving */
+dialog::backdrop { background: color-mix(in srgb, var(--panel) 65%, transparent); opacity: 0; transition: opacity 0.4s, display 0.5s allow-discrete, overlay 0.5s allow-discrete; }
+dialog[open]::backdrop { opacity: 1; }
+@starting-style {
+  dialog[open] { opacity: 0; transform: translateY(var(--from, 2rem)); }
+  dialog[open]::backdrop { opacity: 0; }
+}
+
+/* Changing tabs, and tickets that travel to the next kitchen column. The page stays usable meanwhile. */
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: 0.45s; animation-timing-function: var(--ease); }
+::view-transition-old(root) { animation: 0.12s linear both leave; }
+::view-transition-new(root) { animation: 0.45s var(--ease) both arrive; }
+@keyframes leave { to { opacity: 0; } }
+.top-bar { view-transition-name: top-bar; }
+.bottom-bar { view-transition-name: bottom-bar; }
+.tab-mark { view-transition-name: tab-mark; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

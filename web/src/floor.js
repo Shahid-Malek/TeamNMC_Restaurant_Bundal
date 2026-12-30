@@ -85,11 +85,12 @@ export function drawThing(thing, props = {}, mark = null) {
     isTable(thing) && tableText(thing));
 }
 
-// Tables. An open table is dark with its chairs pulled out; a closed one is white with its chairs pushed in.
+// Tables. An open table is dark with its chairs pulled out, or copper if it needs someone (`alert`).
+// A closed one is white with its chairs pushed in.
 
-function drawTable({ shape, seats, seating, open }) {
+function drawTable({ shape, seats, seating, open, alert }) {
   const [w, h] = TABLE_SIZES[shape][seats];
-  const top = { class: open ? "fill-brand stroke-panel" : "fill-bg stroke-secondary", "stroke-width": 3 };
+  const top = { class: alert ? "fill-accent stroke-panel" : open ? "fill-brand stroke-panel" : "fill-bg stroke-secondary", "stroke-width": 3 };
   const seatsAround = seating === "booth" ? (shape === "round" ? roundSofa(w / 2, seats) : sofas(w, h, seats)) : chairs(shape, seats, w, h, open);
   return [seatsAround, shape === "round"
     ? svg("circle", { r: w / 2, ...top })
@@ -138,14 +139,14 @@ function roundSofa(r, seats) {
 }
 
 /** Always upright. "Table 5" is shown as a large 5, other names are made to fit. */
-function tableText({ label, shape, seats, angle, open }) {
+function tableText({ label, shape, seats, angle, open, now = "Open", alert }) {
   const [w, h] = TABLE_SIZES[shape][seats];
   const short = label.replace(/^table\s+(?=\S)/i, "");
   const room = (angle % 180 === 0 ? w : Math.min(w, h)) * (shape === "round" ? 0.8 : 0.9);
   const size = Math.min(36, room / (Math.max(short.length, 1) * 0.6));
-  return svg("g", { class: `pointer-events-none ${open ? "fill-on-brand" : "fill-ink"}`, "text-anchor": "middle" },
+  return svg("g", { class: `pointer-events-none ${open && !alert ? "fill-on-brand" : "fill-ink"}`, "text-anchor": "middle" },
     svg("text", { y: size * 0.36 - (open ? 9 : 0), "font-size": size, "font-weight": 800 }, short),
-    open && svg("text", { y: 27, "font-size": 17, "font-weight": 600 }, "Open"));
+    open && svg("text", { y: 27, "font-size": 17, "font-weight": 600 }, now));
 }
 
 // Fixtures

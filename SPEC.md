@@ -19,6 +19,11 @@ A restaurant photographs its paper menu and gets a working table-ordering websit
 10. Bill split equally, with a simulated payment screen
 11. Google review page, never linked to a reward
 12. Owner revenue calculator in INR, plus low stock
+13. Offers, today's special, Recommended and Popular marks
+14. Menu filters: veg or non-veg, price, recommended
+15. GST on the bill, set by the owner
+16. Order limits, a double check for big orders, and cancelling an order in the kitchen
+17. Kitchen alerts for orders without an answer and orders that take too long
 
 Not today: email receipts, AI food suggestions, loyalty card, real payments, online two-player games, profit (needs dish costs).
 https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
@@ -62,9 +67,12 @@ Person B never edits `backend/` or `web/src/`. Everything in `web/public/` is co
   --accent: #C68B52; --on-accent: #172C24;
   --danger: #C45C50; --danger-text: #9C5248;
   --ok: #244B3C; --radius: 12px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: "Anek Latin", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Rozha One", Georgia, serif;
 }
 ```
+
+The fonts are in `web/public/fonts` (open licence). Rozha One is for large titles only. Motion uses the browser's own view transitions and scroll timelines, never takes over scrolling, and stops with "reduce motion".
 
 The colours are Heritage Luxury from `color-palette.md`. `--page` is the page background and `--bg` is for cards. `--muted` and `--danger-text` are darker than Warm Gray and Refined Red, because small text in those two is hard to read on ivory. The app has the same values built in, and `theme.css` wins if it exists.
 
@@ -88,12 +96,48 @@ The colours are Heritage Luxury from `color-palette.md`. `--page` is the page ba
 - Orders go straight to the kitchen.
 - The server works out every price from the database, including extras. It never trusts a price from the browser.
 - The server picks the wheel result. Prizes: 0, 5 or 10 percent off.
-- One spin per device. Only the best single reward applies to a table's bill, so spins never add up.
-- Payment is allowed only when every order in the session is `served`.
-- The first payment fixes the number of shares. After that, no new orders and no new spins.
+- One spin per device. For each dish only the biggest single discount counts, the table's best spin or one offer. They never add up.
+- Payment is allowed only when every order in the session is `served` or `cancelled`.
+- The first payment fixes the number of shares, the discounts and the GST. After that, no new orders and no new spins.
 - Any paise left over from the split go to the first shares, one each. The shares must add up exactly to the total.
 - When all shares are paid, the session and the table close. Old links can still show the paid bill but cannot order.
 - The payment screen must show the words "Demo payment, no money moves".
+
+## Offers and prices
+- An offer with a percent comes off the bill by itself, for every dish or one category. With a smallest bill, it starts once the table's dishes, before discounts, reach that amount.
+- An offer without a percent is only text. Staff apply it. Offers for some days or hours are always text, because a percent works all day.
+- Price of a portion = (special price if the dish is today's special, otherwise dish price) + extras. Then the biggest discount: `price - floor(price * percent / 100)`. The menu, dish sheet, cart and bill all use this rule.
+- A special price must be lower than the normal price. It stays until the owner switches it off.
+- "Popular" goes to the 3 most-ordered dishes with at least 3 portions.
+- Offers open full-screen once after each scan, then stay in a strip at the top of the menu.
+
+## GST
+- `off`: the bill says "Prices include tax". `included`: the bill shows how much of the total is GST. `added`: GST is added after discounts.
+- The bill shows CGST and SGST, half each, rounded to the nearest paisa.
+
+## Order limits, big orders and cancelling
+- The owner sets three numbers: portions per order (30), orders per table in 10 minutes (5), and portions that make a big order (15).
+- A big order needs `"confirmed":true` from the guest, then has the status `waiting` until staff accept it (`cooking`) or reject it. Cancelled orders do not count toward the limit of 10 minutes.
+- Staff can cancel an order with a reason until it is served. Its portions go back in stock, it leaves the bill and revenue, and every phone at the table shows an alert once.
+
+## Kitchen alerts
+- An order that is `new` or `waiting` for 3 minutes has no answer yet. An order that is not served within the owner's time (Settings, 20 minutes at first) is late. Both count from when the guest sent it.
+- The kitchen screen then shows a bar that stays in view with a button for each table, a red outline on the ticket, the number of late orders in the browser tab, and a chime. The chime repeats every 20 seconds until every order has been accepted or rejected.
+- Browsers allow sound only after a tap, so the screen has a sound button. After the first tap the tablet also stays awake (https only).
+- Times use the server's clock, not the tablet's.
+
+## Security
+- 10 wrong PINs a minute from one address, then `pin_locked`. A device that has logged in before gets a cookie, so somebody else on the same Wi-Fi cannot lock it out. The cookie opens nothing without the PIN.
+- For one address and minute: 12000 requests, of which 240 may change something. Staff devices are not limited. All phones on the restaurant's Wi-Fi share one address.
+- Requests above 4 MB are refused. One visit has 40 guests at most.
+- Every answer has security headers. Scripts run only from this site, and other sites cannot show these pages in a frame.
+- Limits are counted in memory by one server process, and start again when it restarts.
+
+## Two things at once
+- The same cart sent twice (`key`) is one order.
+- `share_no` stops two phones from paying the same share: `share_paid`.
+- A floor plan has a `version`. Saving an old one is refused: `floor_changed`. The editor does not save things that overlap.
+- Every request is one transaction, so of two actions on the same order the first one wins.
 
 ## Wi-Fi
 - Scanning the QR opens `/order/?t=3`, which calls `GET /api/tables/3/public` before the customer joins.
@@ -122,6 +166,7 @@ Each dish has an `options` list, stored as JSON text:
 ## Menu scan
 - Groq (`GROQ_MODEL`) reads the photo. Gemini (`GEMINI_MODEL`) is asked only if Groq fails. Each is asked once per scan.
 - To limit the cost: staff only, one scan at a time, 10 scans in 24 hours, photos shrunk to 1600 px, answers of 4000 tokens at most (about 45 dishes; scan a longer menu in parts).
+- It also reads printed offers, today's special with its price, and dishes marked as recommended. The owner checks them in the draft. Publishing adds the offers; one with the same title is replaced. A photo with only offers leaves the menu as it is.
 - A price that cannot be read is `null`, in `price_paise` or in the `extra_paise` of a size. Publishing is refused until the owner fills it in.
 - The draft stays on the owner's device until it is published or thrown away. More photos and dishes can be added to it.
 - Publishing switches the old dishes off. The owner can put them back one by one.
@@ -132,6 +177,7 @@ From real orders:
 - **Received:** all payments made
 - **Pending:** bills of open tables minus what they have paid
 - **Discounts given**
+- **GST in these bills**
 - **Tables served** and **average bill per table** (closed tables only)
 - **Revenue by dish**, before discounts
 
@@ -147,7 +193,13 @@ CREATE TABLE settings (
   lat REAL, lng REAL,
   radius_m INTEGER NOT NULL DEFAULT 200,
   gps_on INTEGER NOT NULL DEFAULT 1,
-  wifi_name TEXT, wifi_password TEXT, review_url TEXT
+  wifi_name TEXT, wifi_password TEXT, review_url TEXT,
+  gst_mode TEXT NOT NULL DEFAULT 'off' CHECK (gst_mode IN ('off','included','added')),
+  gst_percent INTEGER NOT NULL DEFAULT 5,
+  max_portions INTEGER NOT NULL DEFAULT 30,
+  max_orders INTEGER NOT NULL DEFAULT 5,
+  big_portions INTEGER NOT NULL DEFAULT 15,
+  turnaround_min INTEGER NOT NULL DEFAULT 20
 );
 CREATE TABLE tables (
   id INTEGER PRIMARY KEY,
@@ -158,7 +210,8 @@ CREATE TABLE floor (
   style TEXT NOT NULL,
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,
-  fixtures TEXT NOT NULL DEFAULT '[]'
+  fixtures TEXT NOT NULL DEFAULT '[]',
+  version INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE places ( -- a table without a place has been removed
   table_id INTEGER PRIMARY KEY REFERENCES tables(id),
@@ -174,7 +227,8 @@ CREATE TABLE sessions (
   table_id INTEGER NOT NULL REFERENCES tables(id),
   split_n INTEGER,
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  closed_at TEXT
+  closed_at TEXT,
+  terms TEXT -- discounts and GST as JSON, fixed by the first payment
 );
 CREATE UNIQUE INDEX one_open_session ON sessions(table_id) WHERE closed_at IS NULL;
 CREATE TABLE guests (
@@ -194,6 +248,18 @@ CREATE TABLE menu_items (
   image TEXT NOT NULL DEFAULT 'default',
   stock INTEGER NOT NULL DEFAULT 20 CHECK (stock >= 0),
   options TEXT NOT NULL DEFAULT '[]',
+  active INTEGER NOT NULL DEFAULT 1,
+  recommended INTEGER NOT NULL DEFAULT 0,
+  special INTEGER NOT NULL DEFAULT 0,
+  special_paise INTEGER
+);
+CREATE TABLE offers (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  percent INTEGER, -- NULL: only shown as text
+  category TEXT, -- NULL: every dish
+  min_paise INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE orders (
@@ -201,7 +267,10 @@ CREATE TABLE orders (
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   guest_id TEXT NOT NULL REFERENCES guests(id),
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','cooking','ready','served')),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  held INTEGER NOT NULL DEFAULT 0, -- a big order that staff have not accepted yet
+  cancel_reason TEXT, -- set: the order is cancelled
+  key TEXT -- made by the phone for each cart
 );
 CREATE TABLE order_items (
   id INTEGER PRIMARY KEY,
@@ -242,6 +311,8 @@ CREATE TABLE scans (
 ```
 `order_items.price_paise` is the price of one portion with its extras already added.
 
+At start the server adds any column of `schema.sql` that an older database does not have yet.
+
 ## API
 Errors always look like `{"error": "message a person can read", "code": "short_code"}`.
 
@@ -249,7 +320,7 @@ Errors always look like `{"error": "message a person can read", "code": "short_c
 | Call | Send | Get back |
 |---|---|---|
 | `GET /api/tables/{id}/public` | | `{"restaurant","table","open","wifi":{"name","password"} or null,"location_check":true}` |
-| `GET /api/menu` | | `{"restaurant","items":[Item]}` |
+| `GET /api/menu` | | `{"restaurant","items":[Item],"popular":[dish ids],"offers":[Offer],"gst":{"mode","percent"}}` |
 | `POST /api/tables/{id}/join` | `{"device_id"}`, plus `"name"` to set or change it, plus `"lat","lng","accuracy"` when `location_check` is true | `{"guest_id"}` |
 
 ### Customer
@@ -258,29 +329,33 @@ After joining, send the header `X-Guest: <guest_id>`.
 | Call | Send | Get back |
 |---|---|---|
 | `GET /api/me` | | `Me` |
-| `POST /api/orders` | `{"items":[OrderLine]}` | `{"order_id"}` |
+| `POST /api/orders` | `{"items":[OrderLine]}`, plus `"confirmed":true` after `confirm_big`, and `"key"` to make a repeat safe | `{"order_id","waiting":false}` |
 | `POST /api/call` | | `{"ok":true}` |
 | `POST /api/spin` | | `{"percent":10}` |
 | `GET /api/bill?n=3` | | `Bill` |
-| `POST /api/pay` | `{"n":3,"method":"upi_demo"}` | `Bill` |
+| `POST /api/pay` | `{"n":3,"method":"upi_demo"}`, plus `"amount_paise"` and `"share_no"` to refuse a bill that has changed | `Bill` |
 
 ### Staff
 Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment variable.
 
 | Call | Send | Get back |
 |---|---|---|
-| `GET /api/kitchen` | | `{"orders":[KitchenOrder],"calls":[{"id","table"}]}` |
-| `PATCH /api/orders/{id}` | `{"status":"cooking"}` | `{"ok":true}` |
+| `GET /api/kitchen` | | `{"orders":[KitchenOrder],"calls":[{"id","table"}],"turnaround_min","now"}` |
+| `PATCH /api/orders/{id}` | `{"status":"cooking"}`, which accepts a `new` or `waiting` order | `{"ok":true}` |
+| `POST /api/orders/{id}/cancel` | `{"reason":"..."}`, which the guest reads | `{"ok":true}` |
 | `POST /api/calls/{id}/done` | | `{"ok":true}` |
 | `GET /api/tables` | | `[{"id","label","open"}]` |
+| `GET /api/visits` | | `[{"table_id","guests":["Asha"],"orders":[an order of Me plus "created_at"],"total_paise","paid_paise"}]`, open tables only |
 | `POST /api/tables/{id}/open` | | `{"ok":true}` |
 | `GET /api/tables/{id}/qr.png` | public, no PIN | PNG image |
 | `GET /api/floor` | | `Floor` |
 | `PUT /api/floor` | `Floor`; a new table has `"id":null`, a table that is left out is removed | `Floor` |
-| `POST /api/menu/scan` | the JPG itself as the body (3 MB at most) | `{"items":[Item without id]}`, a draft, nothing published |
+| `POST /api/menu/scan` | the JPG itself as the body (3 MB at most) | `{"items":[Item without id],"offers":[Offer without id]}`, a draft, nothing published |
 | `GET /api/menu/all` | | `{"items":[Item plus "active"]}`, also the dishes guests cannot see |
-| `POST /api/menu/publish` | `{"items":[...]}` | `{"count":18}`, replaces the active menu |
-| `PATCH /api/menu/{id}` | any of `price_paise`, `stock`, `active`, `options` | `Item` plus `active` |
+| `POST /api/menu/publish` | `{"items":[...],"offers":[...]}` | `{"count":18}`, replaces the active menu and adds the offers |
+| `GET /api/offers`, `POST /api/offers` | `Offer` without `id` | all offers, or the new one |
+| `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` | `Offer` | `Offer`, or `{"ok":true}` |
+| `PATCH /api/menu/{id}` | any of `price_paise`, `stock`, `active`, `options`, `recommended`, `special`, `special_paise` | `Item` plus `active` |
 | `GET /api/settings`, `PATCH /api/settings` | settings fields | settings |
 | `GET /api/revenue` | | `Revenue` |
 | `POST /api/reset-demo` | | clears sessions, orders, spins and payments, keeps the menu |
@@ -288,26 +363,28 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 ### Shapes
 ```json
 {
-  "Item": {"id":1,"name":"Paneer Tikka","description":"Grilled paneer with spices","category":"Starters","price_paise":22000,"is_veg":true,"image":"paneer","stock":20,"options":[]},
+  "Item": {"id":1,"name":"Paneer Tikka","description":"Grilled paneer with spices","category":"Starters","price_paise":22000,"is_veg":true,"image":"paneer","stock":20,"options":[],"recommended":true,"special":false,"special_paise":null},
+  "Offer": {"id":1,"title":"Drinks deal","detail":"","percent":20,"category":"Drinks","min_paise":0,"active":true},
   "OrderLine": {"menu_item_id":1,"qty":2,"choices":[{"group":"Size","choice":"Full"}],"note":"no onion"},
-  "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"spun":false,"reward_percent":10,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
-  "Bill": {"items":[{"name":"Paneer Tikka","choices":["Full"],"qty":2,"amount_paise":68000}],"subtotal_paise":68000,"discount_paise":6800,"total_paise":61200,"n":3,"locked":false,"shares":[{"no":1,"amount_paise":20400,"paid":false}],"can_pay":true,"closed":false},
+  "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"spun":false,"reward_percent":10,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","reason":null,"items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
+  "Bill": {"items":[{"name":"Paneer Tikka","choices":["Full"],"qty":2,"amount_paise":68000}],"subtotal_paise":68000,"discount_paise":6800,"discounts":[{"name":"Wheel discount","amount_paise":6800}],"gst":{"mode":"off","percent":5,"amount_paise":0},"total_paise":61200,"n":3,"locked":false,"shares":[{"no":1,"amount_paise":20400,"paid":false}],"can_pay":true,"closed":false},
   "KitchenOrder": {"id":5,"table":"Table 3","by":"Asha","status":"new","created_at":"...","items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]},
-  "Floor": {"style":"wood","width":1200,"height":800,"tables":[{"id":1,"label":"Table 1","x":140,"y":160,"seats":2,"shape":"round","seating":"chairs","angle":90,"open":false}],"fixtures":[{"kind":"door","x":200,"y":808,"w":120,"h":15,"angle":180}]},
-  "Revenue": {"received_paise":61200,"pending_paise":0,"discount_paise":6800,"tables_served":1,"average_paise":61200,"by_dish":[{"name":"Paneer Tikka","qty":2,"amount_paise":68000}],"low_stock":[{"name":"Dal Makhani","stock":2}]}
+  "Floor": {"version":1,"style":"wood","width":1200,"height":800,"tables":[{"id":1,"label":"Table 1","x":140,"y":160,"seats":2,"shape":"round","seating":"chairs","angle":90,"open":false}],"fixtures":[{"kind":"door","x":200,"y":808,"w":120,"h":15,"angle":180}]},
+  "Revenue": {"received_paise":61200,"pending_paise":0,"discount_paise":6800,"gst_paise":0,"tables_served":1,"average_paise":61200,"by_dish":[{"name":"Paneer Tikka","qty":2,"amount_paise":68000}],"low_stock":[{"name":"Dal Makhani","stock":2}]}
 }
 ```
 `is_veg` is `null` when unknown, and then no veg or non-veg mark is shown.
 
 ### Error codes the customer page must handle
-`table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bad_guest`
+`table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bill_changed`, `bad_guest`, `too_many`, `too_fast`, `confirm_big`, `share_paid`, `table_full`, `too_many_requests`
 
 ## Floor plan
 - The Tables tab shows a floor plan or buttons. The choice is kept on that device.
 - The plan is a drawing in centimetres. `x`, `y` is the middle of a thing and `angle` is a multiple of 45.
 - Tables have 2, 4, 6 or 8 seats, are round, square or long, and have chairs or booth sofas. An open table is dark, says "Open" and has its chairs pulled out.
+- Once a table has ordered, it shows the status that needs attention first: Accept, Ready, New, Cooking, Served. Accept and Ready turn the table copper. Tapping it shows every order with its status, dishes, notes and the bill so far, kept up to date.
 - Fixtures: wall, door, window, counter, kitchen, washroom, plant. Doors and windows jump into the closest outer wall.
-- Edits stay on the device until "Save layout". The last save wins.
+- Edits stay on the device until "Save layout". If somebody else saved meanwhile, the save is refused.
 - An open table can be moved and changed but not removed. The number of a removed table is never used again, so an old QR code cannot open another table.
 
 ## Location check
@@ -349,3 +426,8 @@ If late, drop in this order: reaction time, snake, location check, revenue estim
 7. After the last share is paid, ordering on the old link is refused and Received matches the bill
 8. Scanning an open table's QR shows the menu at once, with nothing to type
 9. With the location check on, a phone outside or refusing location cannot order, and a phone inside can
+10. A spin or offer lowers the prices on the menu, and the bill shows the same amounts
+11. An order of 15 portions asks the guest twice, then waits for the kitchen
+12. Cancelling an order in the kitchen shows an alert with the reason on the guest's phone
+13. With GST added at 5%, a 100 rupee bill becomes 105 rupees
+14. An order without an answer for 3 minutes rings on the kitchen screen

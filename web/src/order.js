@@ -1,5 +1,7 @@
 // Customer page: opens on the menu after the scan. Also cart, order status, bill, demo payment and games.
-import { api, details, draw, findLocation, h, money, once, openDialog, poll, toast } from "./lib.js";
+import { api, details, draw, findLocation, h, money, once, openDialog, poll, toast, transition } from "./lib.js";
+import { offerStrip, openOffers, welcome } from "./order-offers.js";
+import { dishPrice, less, percentOff, priceTag } from "./prices.js";
 
 const tableId = new URLSearchParams(location.search).get("t");
 const cartKey = `rb_cart_${tableId}`;
@@ -11,6 +13,9 @@ const LOCATION_HELP = {
   location_denied: "We use it once, to check that you are in the restaurant. Allow location for this page in your browser settings, then try again. The staff can also order for you.",
   no_location: "We need it once, to check that you are in the restaurant. Please ask the staff to order for you.",
 };
+const DIETS = { all: "All", veg: "Veg", nonveg: "Non-veg" };
+const NO_FILTER = { diet: "all", most: 0, picks: false };
+const CEILINGS = [10000, 15000, 20000, 30000, 50000]; // paise, for the price filter
 const GAMES = [
   ["wheel", "Spin the wheel"],
   ["tictactoe", "Tic-tac-toe"],
@@ -23,11 +28,16 @@ const state = {
   table: null, // GET /api/tables/{id}/public
   me: null, // null until this phone has joined this table; the menu works without it
   menu: [],
+  offers: [],
+  popular: [], // ids of the most-ordered dishes
+  gst: null,
+  filter: NO_FILTER,
   bill: null,
   tab: "menu",
   people: null, // how many ways to split; null means everyone who joined
   cart: JSON.parse(localStorage.getItem(cartKey) ?? "[]"),
 };
+
 
 // Loading and drawing
 
@@ -41,10 +51,29 @@ async function refresh() {
   next.me = await loadMe(next.table);
   const people = state.people ?? Math.min(next.me?.guests.length ?? 1, 20);
   const [menu, bill] = await Promise.all([api("/api/menu"), next.me && asGuest(`/api/bill?n=${people}`)]);
-  Object.assign(next, { menu: menu.items, bill });
+  Object.assign(next, { menu: menu.items, offers: menu.offers, popular: menu.popular, gst: menu.gst, bill });
   if (turn !== refreshes) return; // a newer refresh has started, so this answer is old
   Object.assign(state, next);
   show();
+  alertCancelled();
+  if (isOrdering()) welcome(state.offers, specials(), openDish);
+}
+
+/** Tell every phone at the table once when the kitchen cancels an order. */
+function alertCancelled() {
+  const seen = JSON.parse(localStorage.getItem("rb_cancelled") ?? "[]");
+  const key = (order) => `${state.guest}:${order.id}`;
+  const news = state.me?.orders.filter((order) => order.status === "cancelled" && !seen.includes(key(order))) ?? [];
+  if (!news.length) return;
+  localStorage.setItem("rb_cancelled", JSON.stringify([...seen, ...news.map(key)].slice(-50)));
+  navigator.vibrate?.([200, 100, 200]);
+  for (const order of news) {
+    const dialog = openDialog(`Order ${order.id} was cancelled`, h("div", { class: "grid gap-4", role: "alert" },
+      h("p", { class: "rounded-card bg-danger-text p-4 text-lg font-bold text-bg wrap-anywhere" }, order.reason),
+      h("ul", {}, order.items.map((item) => h("li", { class: "text-lg" }, `${item.qty} × ${item.name}`))),
+      h("p", {}, "It is not on your bill. You can choose something else, or ask the staff."),
+      h("button", { class: "btn-main", onclick: () => { dialog.close(); goTo("menu"); } }, "Open the menu")));
+  }
 }
 
 /** This phone's visit, or null. Joins by itself, unless the phone has to share its location first. */
@@ -94,48 +123,63 @@ function show() {
 
 function change(changes) {
   Object.assign(state, changes);
-  localStorage.setItem(cartKey, JSON.stringify(state.cart));
+  const cart = JSON.stringify(state.cart);
+  if (cart !== localStorage.getItem(cartKey)) localStorage.setItem(`${cartKey}_key`, crypto.getRandomValues(new Uint32Array(3)).join("-"));
+  localStorage.setItem(cartKey, cart);
   show();
 }
 
 function goTo(tab) {
-  change({ tab });
-  scrollTo(0, 0);
+  transition(() => {
+    change({ tab });
+    scrollTo({ top: 0, behavior: "instant" });
+  });
 }
 
 const isOrdering = () => (state.me ?? state.table).open;
 
 function view() {
   if (!isOrdering()) return state.me ? paidView() : closedView();
-  return { menu: menuView, orders: ordersView, bill: billView, games: gamesView }[state.tab]();
+  const { tab } = state;
+  return [
+    tab !== "menu" && h("h2", { class: "title mt-2 mb-5 text-4xl" }, TABS[tab]),
+    { menu: menuView, orders: ordersView, bill: billView, games: gamesView }[tab](),
+  ];
 }
 
 function header() {
   const { restaurant, table, wifi } = state.table;
-  return h("header", { class: "sticky top-0 z-10 bg-brand text-on-brand" },
-    h("div", { class: "mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3" },
+  const onHero = isOrdering() && state.tab === "menu";
+  const quiet = "btn border-accent bg-transparent px-3 text-on-brand hover:bg-panel";
+  return h("header", { class: "top-bar sticky top-0 z-10 bg-brand text-on-brand" },
+    h("div", { class: "mx-auto flex h-17 max-w-2xl items-center justify-between gap-2 px-4" },
       h("div", { class: "min-w-0" },
-        h("p", { class: "truncate text-sm text-highlight" }, restaurant),
-        h("h1", { class: "text-2xl leading-tight font-extrabold" }, table)),
+        h("h1", { class: `font-display text-2xl leading-tight ${onHero ? "before-hero" : ""}` }, table),
+        // The menu opens with the name in large, so here it appears once that has scrolled away.
+        h("p", { class: `truncate text-sm text-highlight ${onHero ? "after-hero" : ""}` }, restaurant)),
       h("div", { class: "flex shrink-0 gap-2" },
-        isOrdering() && h("button", { id: "call", class: "btn px-3", onclick: asDiner(callWaiter) }, "Call waiter"),
-        wifi && h("button", { id: "wifi", class: "btn px-3", onclick: () => showWifi(wifi) }, "Wi-Fi"))));
+        isOrdering() && h("button", { id: "call", class: quiet, onclick: asDiner(callWaiter) }, "Call waiter"),
+        wifi && h("button", { id: "wifi", class: quiet, onclick: () => showWifi(wifi) }, "Wi-Fi"))));
 }
+
+let lastCount = 0; // so that the cart button moves only when something was added
 
 function footer() {
   if (!isOrdering()) return null;
-  const count = state.cart.reduce((sum, line) => sum + line.qty, 0);
-  return h("div", { class: "fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg pb-[env(safe-area-inset-bottom)]" },
+  const count = portions();
+  const news = count > lastCount && (lastCount ? "bump" : "arrive");
+  lastCount = count;
+  return h("div", { class: "bottom-bar fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg pb-[env(safe-area-inset-bottom)]" },
     count > 0 && h("div", { class: "mx-auto max-w-2xl px-4 pt-3" },
-      h("button", { id: "cart", class: "btn-main flex w-full items-center justify-between", onclick: openCart },
+      h("button", { id: "cart", class: `btn-main flex w-full items-center justify-between ${news || ""}`, onclick: openCart },
         h("span", {}, `View cart (${count})`), h("span", {}, money(cartTotal())))),
     h("nav", { class: "mx-auto grid max-w-2xl grid-cols-4", "aria-label": "Sections" },
       Object.entries(TABS).map(([tab, label]) => h("button", {
         id: `tab-${tab}`,
-        class: `min-h-14 border-t-4 font-semibold ${tab === state.tab ? "border-brand text-brand" : "border-transparent text-muted"}`,
+        class: `relative min-h-14 font-semibold ${tab === state.tab ? "text-brand" : "text-muted"}`,
         "aria-current": tab === state.tab && "page",
         onclick: () => goTo(tab),
-      }, label))));
+      }, tab === state.tab && h("span", { class: "tab-mark absolute inset-x-4 top-0 h-1 rounded-b-full bg-accent" }), label))));
 }
 
 async function callWaiter() {
@@ -168,14 +212,14 @@ function copyText(text, parent) {
 
 function closedView() {
   return h("section", { class: "ticket mt-6" },
-    h("h2", { class: "text-xl font-bold" }, "This table is not open yet"),
+    h("h2", { class: "title" }, "This table is not open yet"),
     h("p", { class: "mt-2" }, "Ask the staff to open it. The menu will appear here by itself."));
 }
 
 /** Orders and the bill belong to the table, so they wait until the phone has joined it. */
 function confirmView() {
   return h("section", { class: "ticket mt-6 grid gap-4" },
-    h("h2", { class: "text-xl font-bold" }, "Are you at this table?"),
+    h("h2", { class: "title" }, "Are you at this table?"),
     h("p", {}, "Share your location once to see the table's orders and bill."),
     h("button", { id: "confirm", class: "btn-main", onclick: asDiner(() => {}) }, "Share location"));
 }
@@ -191,23 +235,105 @@ function deviceId() {
 
 // Menu and dish options
 
+const specials = () => state.menu.filter((dish) => dish.special);
+const reward = () => state.me?.reward_percent ?? 0;
+/** What decides whether an offer's smallest bill is reached: ordered so far plus this cart, before discounts. */
+const spent = () => (state.bill?.subtotal_paise ?? 0) + cartFull();
+const discount = (dish) => percentOff(dish, state.offers, reward(), spent());
+const priceNow = (dish) => less(dishPrice(dish), discount(dish));
+const isPick = (dish) => dish.recommended || state.popular.includes(dish.id);
+
 function menuView() {
-  const categories = [...new Set(state.menu.map((dish) => dish.category))];
-  return categories.map((category) => h("section", { class: "mb-8" },
-    h("h2", { class: "mb-2 text-lg font-extrabold" }, category),
-    h("ul", { class: "card divide-y divide-line" }, 
-      state.menu.filter((dish) => dish.category === category).map(dishRow))));
+  const { diet, most, picks } = state.filter;
+  const found = state.menu.filter((dish) =>
+    (diet === "all" || dish.is_veg === (diet === "veg")) && (!most || priceNow(dish) <= most) && (!picks || isPick(dish)));
+  const today = found.filter((dish) => dish.special);
+  const rest = found.filter((dish) => !dish.special);
+  const sections = [["Today's special", today], ...[...new Set(rest.map((dish) => dish.category))].map((category) => [category, rest.filter((dish) => dish.category === category)])]
+    .filter(([, dishes]) => dishes.length);
+  return [
+    hero(),
+    sections.length > 1 && sectionNav(sections.map(([title]) => title)),
+    offerStrip(state.offers, reward(), spent(), () => openOffers(state.offers, specials(), openDish)),
+    filters(),
+    ...sections.map(([title, dishes], n) => h("section", { id: `section-${n}`, class: `mb-10 ${dishes === today ? "rounded-card bg-highlight px-4 pt-5 pb-1" : ""}` },
+      h("h2", { class: "title mb-1" }, title),
+      h("ul", { class: `divide-y ${dishes === today ? "divide-accent/50" : "divide-line"}` }, dishes.map(dishRow)))),
+    !found.length && h("div", { class: "card grid gap-4 p-4" },
+      h("p", { class: "text-lg font-bold" }, "No dish matches these filters"),
+      h("button", { id: "clear", class: "btn-main", onclick: () => change({ filter: NO_FILTER }) }, "Show the whole menu")),
+  ];
+}
+
+function hero() {
+  const name = /^Guest \d+$/.test(state.me?.name ?? "Guest 1") ? "" : `${state.me.name}, `;
+  const ask = `${name}what would you like today?`;
+  return h("section", { class: "hero" },
+    h("div", { class: "jali hero-door" }), h("div", { class: "jali hero-door" }),
+    h("div", { class: "hero-name" },
+      h("p", { class: "font-display text-5xl leading-none text-balance" }, state.table.restaurant),
+      h("p", { class: "text-highlight wrap-anywhere" }, ask[0].toUpperCase() + ask.slice(1))));
+}
+
+function sectionNav(titles) {
+  requestAnimationFrame(followScroll);
+  return h("nav", { id: "sections", class: "rail-nav", "aria-label": "Menu sections" },
+    titles.map((title, n) => h("a", { href: `#section-${n}`, onclick: (event) => {
+      event.preventDefault(); // or the back button would go through every section
+      document.getElementById(`section-${n}`).scrollIntoView();
+    } }, title)));
+}
+
+/** Mark the section that is being read, and keep its link in view. */
+function followScroll() {
+  const nav = document.getElementById("sections");
+  if (!nav) return;
+  const links = [...nav.children];
+  const reading = links.findLast((link) => document.querySelector(link.hash)?.getBoundingClientRect().top < 200);
+  if (reading?.hasAttribute("aria-current") || (!reading && !nav.querySelector("[aria-current]"))) return;
+  links.forEach((link) => link.toggleAttribute("aria-current", link === reading));
+  reading?.setAttribute("aria-current", "true");
+  if (reading) nav.scrollTo({ left: reading.offsetLeft - (nav.clientWidth - reading.offsetWidth) / 2 });
+}
+addEventListener("scroll", followScroll, { passive: true });
+
+function filters() {
+  const { filter } = state;
+  const set = (changes) => change({ filter: { ...filter, ...changes } });
+  const prices = state.menu.map(priceNow);
+  const useful = CEILINGS.filter((paise) => paise === filter.most || (paise >= Math.min(...prices) && paise < Math.max(...prices)));
+  return h("div", { class: "mb-6 flex flex-wrap gap-2" },
+    h("div", { class: "switch grow", role: "group", "aria-label": "Veg or non-veg" }, Object.entries(DIETS).map(([diet, label]) =>
+      h("button", { id: `diet-${diet}`, class: "flex items-center justify-center gap-2", "aria-pressed": String(diet === filter.diet), onclick: () => set({ diet }) },
+        diet !== "all" && h("span", { class: `${diet} rounded-[2px] bg-bg`, "aria-hidden": "true" }), label))),
+    h("select", { id: "most", class: "field w-auto grow font-semibold", "aria-label": "Price", onchange: ({ target }) => set({ most: Number(target.value) }) },
+      h("option", { value: 0 }, "Any price"),
+      useful.map((paise) => h("option", { value: paise, selected: paise === filter.most }, `Up to ₹${paise / 100}`))),
+    state.menu.some(isPick) && h("button", { id: "picks", class: `${filter.picks ? "btn-main" : "btn"} min-h-12 grow`, "aria-pressed": String(filter.picks), onclick: () => set({ picks: !filter.picks }) }, "Recommended"));
+}
+
+function badges(dish) {
+  const percent = discount(dish);
+  const badge = (text, style) => h("span", { class: `rounded-md px-2 py-0.5 text-sm font-bold ${style}` }, text);
+  const all = [
+    percent > 0 && badge(`${percent}% off`, "bg-accent text-on-accent"),
+    dish.recommended && badge("Recommended", "bg-brand text-on-brand"),
+    state.popular.includes(dish.id) && badge("Popular", "bg-highlight text-ink"),
+  ].filter(Boolean);
+  return all.length > 0 && h("span", { class: "flex flex-wrap gap-1.5" }, all);
 }
 
 function dishRow(dish) {
   const soldOut = dish.stock === 0;
-  return h("li", {}, h("button", {
+  return h("li", { class: "rise" }, h("button", {
     id: `dish-${dish.id}`, disabled: soldOut, onclick: () => openDish(dish),
-    class: `flex w-full items-start justify-between gap-4 p-4 text-left ${soldOut ? "opacity-60" : ""}`,
+    class: `flex w-full items-start justify-between gap-4 py-5 text-left transition-opacity active:opacity-60 ${soldOut ? "opacity-60" : ""}`,
   },
-  h("span", { class: "grid min-w-0 gap-1" },
-    h("span", { class: "flex items-center gap-2 text-lg leading-tight font-bold" }, vegMark(dish), dish.name),
-    h("span", { class: "font-semibold" }, money(dish.price_paise)),
+  h("span", { class: "grid min-w-0 grow gap-1.5" },
+    h("span", { class: "flex items-baseline justify-between gap-4 text-xl leading-tight font-semibold" },
+      h("span", { class: "flex min-w-0 items-center gap-2.5" }, vegMark(dish), dish.name),
+      h("span", { class: "shrink-0 text-lg" }, priceTag(priceNow(dish), dish.price_paise))),
+    badges(dish),
     dish.description && h("span", { class: "text-muted" }, dish.description),
     soldOut && h("span", { class: "font-bold text-danger-text" }, "Sold out"),
     !soldOut && dish.stock <= 5 && h("span", { class: "font-bold text-danger-text" }, `Only ${dish.stock} left`)),
@@ -236,7 +362,8 @@ function openDish(dish) {
   let qty = 1;
   const add = h("button", { class: "btn-main grow px-2" });
   const update = () => {
-    add.textContent = `Add, ${money(qty * portionPrice(dish, readChoices(form, dish)))}`;
+    const portion = portionPrice(dish, readChoices(form, dish));
+    add.textContent = `Add, ${money(qty * less(portion, discount(dish)))}`;
   };
   const setQty = (value) => { qty = value; update(); };
   const form = h("form", { class: "grid gap-5", onchange: update, onsubmit: (event) => {
@@ -245,6 +372,7 @@ function openDish(dish) {
     dialog.close();
   } },
   dish.description && h("p", { class: "text-muted" }, dish.description),
+  discount(dish) > 0 && h("p", { class: "rounded-card bg-highlight p-3 font-semibold" }, `${discount(dish)}% off is already in the price below.`),
   dish.options.map(optionGroup),
   h("label", { class: "grid gap-1 font-semibold" }, "Note for the kitchen (optional)",
     h("input", { name: "note", class: "field", maxlength: 100, placeholder: "No onion", autocomplete: "off" })),
@@ -275,7 +403,7 @@ function readChoices(form, dish) {
 function portionPrice(dish, choices) {
   const extra = ({ group, choice }) =>
     dish.options.find((g) => g.group === group)?.choices.find((c) => c.name === choice)?.extra_paise ?? 0;
-  return choices.reduce((sum, choice) => sum + extra(choice), dish.price_paise);
+  return choices.reduce((sum, choice) => sum + extra(choice), dishPrice(dish));
 }
 
 function stepper(value, least, most, onchange) {
@@ -297,8 +425,14 @@ function stepper(value, least, most, onchange) {
 // Cart
 
 const findDish = (line) => state.menu.find((dish) => dish.id === line.dish);
-const linePrice = (line) => (findDish(line) ? line.qty * portionPrice(findDish(line), line.choices) : 0);
+const lineFull = (line) => (findDish(line) ? line.qty * portionPrice(findDish(line), line.choices) : 0);
+const linePrice = (line) => {
+  const dish = findDish(line);
+  return dish ? line.qty * less(portionPrice(dish, line.choices), discount(dish)) : 0;
+};
+const cartFull = () => state.cart.reduce((sum, line) => sum + lineFull(line), 0);
 const cartTotal = () => state.cart.reduce((sum, line) => sum + linePrice(line), 0);
+const portions = () => state.cart.reduce((sum, line) => sum + line.qty, 0);
 
 function addToCart(line) {
   const kind = ({ dish, choices, note }) => JSON.stringify([dish, choices, note]);
@@ -319,8 +453,12 @@ function openCart() {
     if (!state.cart.length) return dialog.close();
     draw(content,
       h("ul", { class: "divide-y divide-line" }, state.cart.map((line) => cartRow(line, paint))),
-      h("p", { class: "flex justify-between border-t border-ink py-4 text-lg font-bold" },
-        h("span", {}, "Total"), h("span", {}, money(cartTotal()))),
+      h("div", { class: "border-t border-ink py-4" },
+        cartFull() > cartTotal() && h("p", { class: "flex justify-between text-ok" },
+          h("span", {}, "You save"), h("span", { class: "tabular-nums" }, money(cartFull() - cartTotal()))),
+        h("p", { class: "flex justify-between text-lg font-bold" },
+          h("span", {}, "Total"), h("span", { class: "tabular-nums" }, money(cartTotal()))),
+        state.gst?.mode === "added" && h("p", { class: "text-sm text-muted" }, `${state.gst.percent}% GST is added on the bill.`)),
       h("button", { class: "btn-main w-full", onclick: asDiner(() => sendOrder(dialog, paint, name.value.trim())) }, "Send to kitchen"));
   };
   paint();
@@ -340,16 +478,18 @@ function cartRow(line, paint) {
       h("p", { class: "text-lg font-semibold" }, dish?.name ?? "No longer on the menu"),
       details({ note: line.note, choices: line.choices.map((c) => c.choice) }),
       spare < 0 && h("p", { class: "font-bold text-danger-text" }, dish.stock ? `Only ${dish.stock} left` : "Sold out"),
-      h("p", { class: "text-muted" }, money(linePrice(line)))),
+      priceTag(linePrice(line), lineFull(line))),
     stepper(line.qty, 0, Math.min(20, line.qty + spare), setQty));
 }
 
-async function sendOrder(dialog, repaint, name) {
+async function sendOrder(dialog, repaint, name, confirmed = false) {
+  // The server cooks a cart with the same key only once, even if the answer got lost and the guest taps again.
   const items = state.cart.map(({ dish, qty, choices, note }) => ({ menu_item_id: dish, qty, choices, note }));
   try {
     if (name && name !== state.me?.name) await join(name);
-    await asGuest("/api/orders", { method: "POST", body: { items } });
+    await asGuest("/api/orders", { method: "POST", body: { items, confirmed, key: localStorage.getItem(`${cartKey}_key`) } });
   } catch (error) {
+    if (error.code === "confirm_big") return confirmBig(error.message, () => sendOrder(dialog, repaint, name, true));
     refresh().then(repaint, () => {}); // stock or the table has changed
     throw error;
   }
@@ -357,6 +497,17 @@ async function sendOrder(dialog, repaint, name) {
   dialog.close();
   goTo("orders");
   await refresh();
+}
+
+/** The second look at a big order. After this the staff have to accept it too. */
+function confirmBig(message, send) {
+  const dialog = openDialog("Is this right?", h("div", { class: "grid gap-4" },
+    h("p", { class: "text-lg font-semibold" }, message),
+    h("ul", { class: "divide-y divide-line border-y border-line" }, state.cart.map((line) => h("li", { class: "flex justify-between gap-4 py-2 text-lg" },
+      h("span", {}, findDish(line)?.name ?? "No longer on the menu"), h("b", { class: "tabular-nums" }, `× ${line.qty}`)))),
+    h("p", {}, "The staff accept big orders before cooking starts."),
+    h("button", { id: "confirm-big", class: "btn-main", onclick: once(async () => { await send(); dialog.close(); }) }, `Yes, send ${portions()} portions`),
+    h("button", { class: "btn", onclick: () => dialog.close() }, "Go back and change it")));
 }
 
 // Orders
@@ -369,20 +520,29 @@ function ordersView() {
       h("span", {}, `Order ${order.id}`), h("span", {}, `By ${order.by}`)),
     h("ul", { class: "grid gap-2 py-3" }, order.items.map((item) => h("li", {},
       h("p", { class: "text-lg" }, `${item.qty} × ${item.name}`), details(item)))),
-    progress(order.status)));
+    orderState(order)));
 }
 
-function progress(status) {
+const reachedBefore = new Map(); // the last known status of each order, so that a step fills only when it is reached
+
+function orderState({ id, status, reason }) {
+  if (status === "waiting") return h("p", { class: "rounded-card bg-highlight p-3 font-semibold" }, "Big order. Waiting for the staff to accept it.");
+  if (status === "cancelled") return h("p", { class: "font-bold text-danger-text wrap-anywhere" }, `Cancelled: ${reason}. Not on your bill.`);
+  const news = reachedBefore.get(id) !== status;
+  reachedBefore.set(id, status);
+  return progress(status, news);
+}
+
+function progress(status, news) {
   const reached = Object.keys(STEPS).indexOf(status);
   return h("ol", { class: "grid grid-cols-4 gap-1 text-sm" }, Object.values(STEPS).map((label, step) => h("li", {
-    class: `border-t-4 pt-1 ${step <= reached ? "border-ok" : "border-line text-muted"} ${step === reached ? "font-bold" : ""}`,
-    "aria-current": step === reached && "step",
-  }, label)));
+    class: step > reached ? "text-muted" : step === reached ? "font-bold" : "", "aria-current": step === reached && "step",
+  }, h("span", { class: `mb-1.5 block h-1 rounded-full ${step <= reached ? "bg-ok" : "bg-line"} ${step === reached && status !== "served" ? "busy" : ""} ${step === reached && news ? "fill" : ""}` }), label)));
 }
 
 function empty(message, label, tab) {
   return h("div", { class: "ticket mt-6 grid gap-4" },
-    h("p", { class: "text-lg font-bold" }, message),
+    h("p", { class: "title" }, message),
     h("button", { class: "btn-main", onclick: () => goTo(tab) }, label));
 }
 
@@ -396,6 +556,7 @@ function billView() {
 }
 
 function billTicket(bill) {
+  const { gst } = bill;
   const row = (label, paise, style = "") => h("p", { class: `flex justify-between ${style}` },
     h("span", {}, label), h("span", { class: "tabular-nums" }, money(paise)));
   return h("article", { class: "ticket" },
@@ -403,10 +564,12 @@ function billTicket(bill) {
       row(`${item.qty} × ${item.name}`, item.amount_paise),
       item.choices.length > 0 && h("p", { class: "text-muted" }, item.choices.join(", "))))),
     h("div", { class: "grid gap-1 pt-3" },
-      bill.discount_paise > 0 && row("Subtotal", bill.subtotal_paise),
-      bill.discount_paise > 0 && row("Wheel discount", -bill.discount_paise, "text-ok"),
+      (bill.discount_paise > 0 || gst.mode === "added") && row("Subtotal", bill.subtotal_paise),
+      bill.discounts.map((discount) => row(discount.name, -discount.amount_paise, "text-ok")),
+      gst.mode === "added" && ["CGST", "SGST"].map((half) => row(`${half} ${gst.percent / 2}%`, gst.amount_paise / 2)),
       row("Total", bill.total_paise, "text-2xl font-extrabold"),
-      h("p", { class: "text-sm text-muted" }, "Prices include tax.")));
+      gst.mode !== "added" && h("p", { class: "text-sm text-muted" },
+        gst.mode === "included" ? `Includes ${money(gst.amount_paise)} GST (${gst.percent}%).` : "Prices include tax.")));
 }
 
 function splitPanel(bill) {
@@ -431,17 +594,18 @@ function splitPanel(bill) {
 
 function openPayment(bill, share) {
   const content = h("div", { class: "grid gap-4" });
-  openDialog("Pay your share", content);
+  const dialog = openDialog("Pay your share", content);
   const pay = async (method) => {
     // Lock both buttons: a second request would pay a second share.
     content.querySelectorAll("button").forEach((button) => { button.disabled = true; });
     try {
-      const after = await asGuest("/api/pay", { method: "POST", body: { n: bill.n, method } });
+      const after = await asGuest("/api/pay", { method: "POST", body: { n: bill.n, method, amount_paise: share.amount_paise, share_no: share.no } });
       const mine = after.shares.filter((s) => s.paid).at(-1); // shares are paid in order
       draw(content,
         h("p", { class: "text-lg" }, `${money(mine.amount_paise)} is marked as paid. Demo payment, no money moves.`),
         reviewButton());
     } catch (error) {
+      if (["bill_changed", "share_paid"].includes(error.code)) dialog.close();
       toast(error.message);
       content.querySelectorAll("button").forEach((button) => { button.disabled = false; });
     }
@@ -462,7 +626,7 @@ const reviewButton = () =>
 function paidView() {
   return [
     h("section", { class: "ticket mt-6 grid gap-4" },
-      h("h2", { class: "text-xl font-bold" }, "All paid. Thank you."), reviewButton()),
+      h("h2", { class: "title" }, "All paid. Thank you."), reviewButton()),
     h("details", { id: "paid-bill" },
       h("summary", { class: "min-h-11 py-3 font-semibold" }, "Show the paid bill"), billTicket(state.bill)),
     state.table.open && h("button", { id: "again", class: "btn mt-6 w-full", onclick: once(orderAgain) }, "Start a new order"),
@@ -484,17 +648,17 @@ function gamesView() {
   const wheelNote = me?.spun ? "This phone has had its spin." : bill?.locked ? "Closed, because payment has started." : "One spin per phone, for up to 10% off this table's bill.";
   return h("ul", { class: "grid gap-3" }, GAMES.map(([file, name]) => h("li", {}, h("button", {
     id: `game-${file}`, class: "btn w-full p-4 text-left", disabled: file === "wheel" && noSpin,
-    onclick: file === "wheel" ? asDiner(openGame(file, name)) : openGame(file, name),
-  }, h("span", { class: "block text-lg" }, name),
+    onclick: file === "wheel" ? asDiner(openGame(file)) : openGame(file),
+  }, h("span", { class: "block font-display text-2xl font-normal" }, name),
   file === "wheel" && h("span", { class: "block font-normal text-muted" }, wheelNote)))),
-  me?.reward_percent > 0 && h("li", { class: "rounded-card border-l-4 border-accent bg-highlight p-3 font-semibold" }, `Your table has ${me.reward_percent}% off.`));
+  me?.reward_percent > 0 && h("li", { class: "rounded-card border-l-4 border-accent bg-highlight p-3 font-semibold" }, `Your table has ${me.reward_percent}% off. The menu shows the lower prices.`));
 }
 
-const openGame = (file, name) => () => openFrame(name, `/games/${file}.html`);
+const openGame = (file) => () => openFrame("Games", `/games/${file}.html`, "bg-panel text-page");
 
-function openFrame(title, src) {
+function openFrame(title, src, colours = "bg-bg text-ink") {
   const dialog = openDialog(title, h("iframe", { src, title, class: "min-h-0 w-full grow border-0" }),
-    "fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-bg px-0 pt-3 text-ink open:flex [&>div]:px-4");
+    `fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col px-0 pt-3 open:flex [&>div]:px-4 ${colours}`);
   dialog.addEventListener("close", () => refresh().catch(() => {}));
 }
 

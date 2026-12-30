@@ -3,7 +3,7 @@ import { findLocation, h, once, openDialog, toast } from "./lib.js";
 import { loadMenu, menuTab } from "./owner-menu.js";
 import { revenueTab } from "./owner-revenue.js";
 import { loadTables, tablesTab } from "./owner-tables.js";
-import { asStaff, field, staffPage } from "./staff.js";
+import { asStaff, choice, field, staffPage } from "./staff.js";
 
 const TABS = {
   tables: { title: "Tables", load: loadTables, view: tablesTab, width: "max-w-6xl" },
@@ -23,15 +23,15 @@ function view({ tab, data }, refresh) {
   const goTo = async (name) => {
     history.replaceState(null, "", `#${name}`);
     await refresh();
-    scrollTo(0, 0);
+    scrollTo({ top: 0, behavior: "instant" });
   };
   return h("main", { class: `mx-auto p-4 pb-32 ${TABS[tab].width ?? "max-w-4xl"}` },
     h("nav", { class: "mb-6 grid grid-cols-4 gap-1 rounded-card bg-brand p-1", "aria-label": "Owner panel" },
       Object.entries(TABS).map(([name, { title }]) => h("button", {
         id: `tab-${name}`, onclick: once(() => goTo(name)), "aria-current": name === tab && "page",
-        class: `min-h-12 rounded-[calc(var(--radius)-4px)] font-semibold ${name === tab ? "bg-highlight text-ink" : "text-on-brand hover:bg-panel"}`,
-      }, title))),
-    h("h1", { class: "mb-4 text-2xl font-extrabold" }, TABS[tab].title),
+        class: `relative isolate min-h-12 rounded-[calc(var(--radius)-4px)] font-semibold ${name === tab ? "text-ink" : "text-on-brand hover:bg-panel"}`,
+      }, name === tab && h("span", { class: "tab-mark absolute inset-0 -z-10 rounded-[calc(var(--radius)-4px)] bg-highlight" }), title))),
+    h("h1", { class: "title mb-4 text-4xl" }, TABS[tab].title),
     TABS[tab].view(data, refresh));
 }
 
@@ -42,7 +42,7 @@ function settingsTab(settings, refresh) {
     await asStaff("/api/settings", { method: "PATCH", body });
     await refresh();
   };
-  return h("div", { class: "grid gap-6" }, detailsPanel(settings, save), locationPanel(settings, save), resetPanel(refresh));
+  return h("div", { class: "grid gap-6" }, detailsPanel(settings, save), gstPanel(settings, save), kitchenPanel(settings, save), limitsPanel(settings, save), locationPanel(settings, save), resetPanel(refresh));
 }
 
 function detailsPanel(settings, save) {
@@ -69,6 +69,61 @@ function editDetails(settings, save) {
     h("p", { class: "text-sm text-muted" }, "Anyone with a table's link can see this while the table is open, so use a guest network."),
     box("Google review link", "review_url", { type: "url", pattern: "https://.+", title: "A link that starts with https://", maxlength: 500 }),
     h("button", { class: "btn-main" }, "Save details")));
+}
+
+const GST = { off: "Off", included: "Included in prices", added: "Added to the bill" };
+const GST_HELP = {
+  off: "The bill says that prices include tax, without an amount.",
+  included: "Guests pay the menu prices. The bill shows how much of that is GST.",
+  added: "GST is added after discounts. The bill shows CGST and SGST, half each.",
+};
+
+function gstPanel({ gst_mode, gst_percent }, save) {
+  const change = (body) => save(body).catch((error) => toast(error.message));
+  return h("section", { class: "grid gap-3 card p-4" },
+    h("h2", { class: "text-xl font-bold" }, "GST on the bill"),
+    choice("GST on the bill", "gst", GST, gst_mode, (value) => change({ gst_mode: value })),
+    gst_mode !== "off" && h("label", { class: "flex items-center justify-between gap-4 font-semibold" }, "GST rate",
+      h("select", { id: "gst-rate", class: "field w-auto", onchange: ({ target }) => change({ gst_percent: Number(target.value) }) },
+        [...new Set([5, 12, 18, gst_percent])].sort((a, b) => a - b).map((percent) =>
+          h("option", { value: percent, selected: percent === gst_percent }, `${percent}%`)))),
+    h("p", {}, GST_HELP[gst_mode]),
+    h("p", { class: "text-sm text-muted" }, "Bills where payment has started keep the GST they had."));
+}
+
+function kitchenPanel({ turnaround_min }, save) {
+  return h("section", { class: "grid gap-3 card p-4" },
+    h("h2", { class: "text-xl font-bold" }, "Kitchen time"),
+    h("label", { class: "flex items-center justify-between gap-4 font-semibold" }, "Longest time from order to table",
+      h("select", { id: "turnaround", class: "field w-auto", onchange: ({ target }) => save({ turnaround_min: Number(target.value) }).catch((error) => toast(error.message)) },
+        [...new Set([10, 15, 20, 25, 30, 45, 60, turnaround_min])].sort((a, b) => a - b).map((minutes) =>
+          h("option", { value: minutes, selected: minutes === turnaround_min }, `${minutes} minutes`)))),
+    h("p", {}, "The kitchen screen rings when an order takes longer, and when nobody accepts or rejects an order for 3 minutes."));
+}
+
+function limitsPanel(settings, save) {
+  const { max_portions, max_orders, big_portions } = settings;
+  return h("section", { class: "grid gap-3 card p-4" },
+    h("h2", { class: "text-xl font-bold" }, "Order limits"),
+    h("ul", { class: "grid gap-1" },
+      h("li", {}, `One order can have ${max_portions} portions at most.`),
+      h("li", {}, `One table can send ${max_orders} orders in 10 minutes.`),
+      h("li", {}, `From ${big_portions} portions, the guest confirms twice and the kitchen has to accept.`)),
+    h("button", { id: "limits", class: "btn justify-self-start", onclick: () => editLimits(settings, save) }, "Change limits"));
+}
+
+function editLimits(settings, save) {
+  const submit = async (event) => {
+    await save(Object.fromEntries([...new FormData(event.target)].map(([name, value]) => [name, Number(value)])));
+    dialog.close();
+    toast("Limits saved.");
+  };
+  const box = (label, name, min, max) => field(label, { name, type: "number", inputmode: "numeric", required: true, min, max, value: settings[name] });
+  const dialog = openDialog("Order limits", h("form", { class: "grid gap-4", onsubmit: once(submit) },
+    box("Most portions in one order", "max_portions", 1, 500),
+    box("Most orders from one table in 10 minutes", "max_orders", 1, 100),
+    box("Portions that make a big order", "big_portions", 2, 500),
+    h("button", { class: "btn-main" }, "Save limits")));
 }
 
 function locationPanel({ lat, gps_on, radius_m }, save) {
@@ -108,4 +163,9 @@ function resetPanel(refresh) {
     h("button", { id: "reset", class: "btn justify-self-start", onclick: once(reset) }, "Delete all visits"));
 }
 
-staffPage("Owner panel", load, view);
+let lastTab = null;
+staffPage("Owner panel", load, view, ({ tab }) => {
+  const isNew = tab !== lastTab;
+  lastTab = tab;
+  return isNew;
+});

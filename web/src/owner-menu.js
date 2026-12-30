@@ -1,5 +1,7 @@
 // Menu tab: read a menu photo, check the draft, publish it, and change single dishes.
-import { h, money, once, openDialog, toast } from "./lib.js";
+import { h, once, openDialog, toast } from "./lib.js";
+import { NEW_OFFER, OFFER_HELP, offerFields, offersPanel } from "./owner-offers.js";
+import { dishPrice, priceTag } from "./prices.js";
 import { asStaff, field } from "./staff.js";
 
 const SPICE = { group: "Spice", required: false, multi: false, choices: ["Mild", "Medium", "Hot"].map((name) => ({ name, extra_paise: 0 })) };
@@ -7,22 +9,23 @@ const IMAGES = ["default", "paneer", "dal", "biryani", "naan", "dosa", "pizza", 
 const LONGEST_SIDE = 1600; // pixels: sharp enough to read, small enough to be cheap
 
 // The draft is kept on this device, so that a reload does not cost another scan.
-let draft = JSON.parse(localStorage.getItem("rb_draft") ?? "null");
+let draft = JSON.parse(localStorage.getItem("rb_draft") ?? "null"); // { items, offers }
+if (Array.isArray(draft)) draft = { items: draft, offers: [] }; // saved before offers existed
 let version = 0; // goes up when the draft has to be drawn again; typing does not need that
 let scanning = false;
 
 export async function loadMenu() {
-  const { items } = await asStaff("/api/menu/all");
-  return draft || scanning ? { scanning, version } : { items };
+  const [{ items }, offers] = await Promise.all([asStaff("/api/menu/all"), asStaff("/api/offers")]);
+  return draft || scanning ? { scanning, version } : { items, offers };
 }
 
-export function menuTab({ items }, refresh) {
+export function menuTab({ items, offers }, refresh) {
   if (scanning) return h("p", { class: "ticket text-lg font-semibold", role: "status" }, "Reading the photo. This can take up to a minute.");
-  return draft ? draftView(refresh) : currentMenu(items, refresh);
+  return draft ? draftView(refresh) : currentMenu(items, offers, refresh);
 }
 
 function changeDraft(next) {
-  draft = next?.length ? next : null;
+  draft = next && next.items.length + next.offers.length ? next : null;
   version += 1;
   saveDraft();
 }
@@ -42,8 +45,8 @@ function scanButton(label, refresh) {
     scanning = true;
     try {
       await refresh();
-      const { items } = await asStaff("/api/menu/scan", { method: "POST", body });
-      changeDraft([...(draft ?? []), ...items]);
+      const { items, offers } = await asStaff("/api/menu/scan", { method: "POST", body });
+      changeDraft({ items: [...(draft?.items ?? []), ...items], offers: [...(draft?.offers ?? []), ...offers] });
     } finally {
       scanning = false;
       version += 1;
@@ -81,6 +84,29 @@ function setSizePrice(dish, index, price) {
   choices.forEach((size, i) => { size.extra_paise = prices[i] === null ? null : prices[i] - dish.price_paise; });
 }
 
+/** One price box that may stay empty. */
+const specialField = (dish, changed) => field("Special price in rupees (optional)", {
+  type: "number", inputmode: "decimal", min: 0.01, max: dish.price_paise ? (dish.price_paise - 1) / 100 : 100000, step: 0.01,
+  value: dish.special_paise ? dish.special_paise / 100 : "",
+  oninput: ({ target }) => { dish.special_paise = Math.round(Number(target.value) * 100) || null; changed(); },
+});
+
+/** Recommended and today's special. The special price shows only while the dish is the special. */
+function markFields(dish, changed = () => {}) {
+  const price = h("div", { hidden: !dish.special }, specialField(dish, changed));
+  const mark = (key, label) => h("label", { class: "flex min-h-11 items-center gap-3 font-semibold" },
+    h("input", { type: "checkbox", class: "size-5 accent-brand", checked: dish[key], onchange: ({ target }) => {
+      dish[key] = target.checked;
+      if (key === "special") price.hidden = !target.checked;
+      if (key === "special" && !target.checked) {
+        dish.special_paise = null; // a hidden box must not block saving
+        price.querySelector("input").value = "";
+      }
+      changed();
+    } }), label);
+  return [mark("recommended", "Recommended"), mark("special", "Today's special"), price];
+}
+
 const isMissing = (dish) => dish.price_paise === null || dish.options.some((group) => group.choices.some((choice) => choice.extra_paise === null));
 
 /** One price box, or one for each size. */
@@ -102,35 +128,47 @@ function priceFields(dish, changed) {
 // The draft
 
 function draftView(refresh) {
+  const { items, offers } = draft;
   const status = h("p", { class: "font-semibold", "aria-live": "polite" });
   const changed = () => {
-    const missing = draft.filter(isMissing).length;
-    status.textContent = missing ? `${missing} ${missing === 1 ? "dish needs" : "dishes need"} a price` : "This replaces the current menu.";
+    const missing = items.filter(isMissing).length;
+    status.textContent = missing ? `${missing} ${missing === 1 ? "dish needs" : "dishes need"} a price`
+      : items.length ? "This replaces the current menu." : "This adds the offers. The menu stays.";
     saveDraft();
   };
   const publish = async () => {
-    const { count } = await asStaff("/api/menu/publish", { method: "POST", body: { items: draft } });
+    await asStaff("/api/menu/publish", { method: "POST", body: draft });
     changeDraft(null);
     await refresh();
-    toast(`Published ${count} ${count === 1 ? "dish" : "dishes"}.`);
+    toast(`Published ${contents}.`);
   };
   const redraw = async (next) => {
     changeDraft(next);
     await refresh();
   };
-  const blank = { name: "", description: "", category: draft.at(-1).category, price_paise: null, is_veg: null, image: "default", stock: 20, options: [] };
+  const blank = { name: "", description: "", category: items.at(-1)?.category ?? "Menu", price_paise: null, is_veg: null, image: "default", stock: 20, options: [], recommended: false, special: false, special_paise: null };
+  const contents = [[items, "dish", "dishes"], [offers, "offer", "offers"]].filter(([list]) => list.length)
+    .map(([list, one, many]) => `${list.length} ${list.length === 1 ? one : many}`).join(" and ");
+  const categories = [...new Set(items.map((dish) => dish.category))];
+  const without = (list, gone) => list.filter((other) => other !== gone);
   const discard = () => confirm("Throw this draft away? Reading the photo again uses another scan.") && redraw(null);
   changed();
   return h("form", { class: "grid gap-4", onsubmit: once(publish) },
     h("p", {}, "Guests still see the old menu. Compare every dish and price with your paper menu, then publish."),
-    h("ul", { class: "grid gap-4 md:grid-cols-2" }, draft.map((dish) => draftCard(dish, changed, () => redraw(draft.filter((other) => other !== dish))))),
+    offers.length > 0 && h("div", {}, h("h2", { class: "text-xl font-bold" }, "Offers"), h("p", { class: "text-muted" }, OFFER_HELP)),
+    offers.length > 0 && h("ul", { class: "grid gap-4 md:grid-cols-2" }, offers.map((offer) => h("li", { class: "grid content-start gap-3 rounded-card border-2 border-accent bg-bg p-4" },
+      offerFields(offer, categories, changed),
+      h("button", { type: "button", class: "btn", onclick: once(() => redraw({ items, offers: without(offers, offer) })) }, "Remove this offer")))),
+    items.length > 0 && h("h2", { class: "text-xl font-bold" }, "Dishes"),
+    h("ul", { class: "grid gap-4 md:grid-cols-2" }, items.map((dish) => draftCard(dish, changed, () => redraw({ items: without(items, dish), offers })))),
     h("div", { class: "flex flex-wrap gap-2" },
       scanButton("Add another photo", refresh),
-      h("button", { type: "button", id: "add", class: "btn", onclick: once(() => redraw([...draft, blank])) }, "Add a dish"),
+      h("button", { type: "button", id: "add", class: "btn", onclick: once(() => redraw({ items: [...items, blank], offers })) }, "Add a dish"),
+      h("button", { type: "button", id: "add-offer", class: "btn", onclick: once(() => redraw({ items, offers: [...offers, { ...NEW_OFFER }] })) }, "Add an offer"),
       h("button", { type: "button", id: "discard", class: "btn", onclick: once(discard) }, "Throw away")),
     h("div", { class: "fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" },
       h("div", { class: "mx-auto flex max-w-4xl items-center justify-between gap-4" },
-        status, h("button", { id: "publish", class: "btn-main shrink-0" }, `Publish ${draft.length} ${draft.length === 1 ? "dish" : "dishes"}`))));
+        status, h("button", { id: "publish", class: "btn-main shrink-0" }, `Publish ${contents}`))));
 }
 
 function draftCard(dish, changed, remove) {
@@ -147,6 +185,7 @@ function draftCard(dish, changed, remove) {
       priceFields(dish, changed),
       field("Category", { value: dish.category, required: true, maxlength: 40, oninput: set("category") }),
       choose("Veg mark", dish.is_veg, [["true", "Veg"], ["false", "Non-veg"], ["null", "No mark"]], (value) => { dish.is_veg = JSON.parse(value); })),
+    h("div", {}, markFields(dish, changed)),
     h("details", {}, h("summary", { class: "py-2 font-semibold text-brand" }, "More"),
       h("div", { class: "grid gap-3" },
         field("Description", { value: dish.description, maxlength: 200, oninput: set("description") }),
@@ -156,14 +195,15 @@ function draftCard(dish, changed, remove) {
 
 // The menu guests see now
 
-function currentMenu(items, refresh) {
+function currentMenu(items, offers, refresh) {
   const shown = items.filter((dish) => dish.active);
   const hidden = items.filter((dish) => !dish.active);
   const list = (dishes) => h("ul", { class: "card divide-y divide-line" }, dishes.map((dish) => dishRow(dish, refresh)));
   return h("div", { class: "grid gap-6" },
     h("div", { class: "grid gap-3 card p-4" },
-      h("p", {}, "Take a sharp, well-lit photo of your paper menu. You check every dish before guests see it."),
+      h("p", {}, "Take a sharp, well-lit photo of your paper menu. Dishes, printed offers and recommended dishes are read. You check everything before guests see it."),
       scanButton("Scan a menu photo", refresh)),
+    offersPanel(offers, [...new Set(shown.map((dish) => dish.category))], refresh),
     [...new Set(shown.map((dish) => dish.category))].map((category) => h("section", {},
       h("h2", { class: "mb-2 text-lg font-extrabold" }, category), list(shown.filter((dish) => dish.category === category)))),
     hidden.length > 0 && h("section", {}, h("h2", { class: "mb-2 text-lg font-extrabold" }, "Off the menu"), list(hidden)));
@@ -173,8 +213,10 @@ function dishRow(dish, refresh) {
   return h("li", {}, h("button", { id: `dish-${dish.id}`, class: "flex w-full items-center justify-between gap-4 p-4 text-left", onclick: () => editDish(dish, refresh) },
     h("span", { class: "min-w-0" },
       h("span", { class: "block font-semibold wrap-anywhere" }, dish.name),
-      h("span", { class: dish.stock <= 5 ? "font-bold text-danger-text" : "text-muted" }, dish.stock ? `${dish.stock} portions` : "Sold out")),
-    h("span", { class: "shrink-0 font-bold" }, money(dish.price_paise))));
+      h("span", { class: dish.stock <= 5 ? "font-bold text-danger-text" : "text-muted" }, dish.stock ? `${dish.stock} portions` : "Sold out"),
+      (dish.recommended || dish.special) && h("span", { class: "block font-semibold text-brand" },
+        [dish.special && "Today's special", dish.recommended && "Recommended"].filter(Boolean).join(", "))),
+    h("span", { class: "shrink-0" }, priceTag(dishPrice(dish), dish.price_paise))));
 }
 
 function editDish(original, refresh) {
@@ -186,7 +228,7 @@ function editDish(original, refresh) {
     toast(message);
   };
   // Send only what changed, so that orders placed meanwhile keep the stock right.
-  const saveChanges = () => save(Object.fromEntries(["price_paise", "stock", "options"]
+  const saveChanges = () => save(Object.fromEntries(["price_paise", "stock", "options", "recommended", "special", "special_paise"]
     .filter((key) => JSON.stringify(dish[key]) !== JSON.stringify(original[key])).map((key) => [key, dish[key]])), "Dish saved.");
   const setSpice = ({ target }) => {
     const others = dish.options.filter((group) => group.group !== "Spice");
@@ -198,6 +240,7 @@ function editDish(original, refresh) {
     h("label", { class: "flex min-h-11 items-center gap-3 font-semibold" },
       h("input", { type: "checkbox", class: "size-5", checked: dish.options.some((group) => group.group === "Spice"), onchange: setSpice }),
       "Guests can choose Mild, Medium or Hot"),
+    h("div", {}, markFields(dish)),
     h("button", { class: "btn-main" }, "Save dish"),
     h("button", { type: "button", class: "btn", onclick: once(() => save({ active: !dish.active }, dish.active ? "Taken off the menu." : "Back on the menu.")) },
       dish.active ? "Take off the menu" : "Put back on the menu")));
