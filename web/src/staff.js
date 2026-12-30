@@ -1,4 +1,4 @@
-// PIN screen shared by the kitchen and owner pages.
+// PIN screen and form fields shared by the kitchen and owner pages.
 import { api, draw, h, once, poll, toast } from "./lib.js";
 
 const app = document.getElementById("app");
@@ -27,7 +27,9 @@ export function staffPage(title, load, view) {
 function show(key, view) {
   if (key === shown) return;
   shown = key;
+  const focused = document.activeElement?.id; // noted first, because view() may move that element
   draw(app, view());
+  if (focused && document.activeElement?.id !== focused) document.getElementById(focused)?.focus();
 }
 
 function pinView(title, refresh) {
@@ -41,4 +43,15 @@ function pinView(title, refresh) {
     h("label", { class: "grid gap-1 font-semibold" }, "Staff PIN",
       h("input", { name: "pin", type: "password", class: "field", required: true, autocomplete: "off" })),
     h("button", { class: "btn-main" }, `Open ${title.toLowerCase()}`));
+}
+
+/** A text or number box with its label. */
+export function field(label, props) {
+  return h("label", { class: "grid gap-1 font-semibold" }, label, h("input", { class: "field", autocomplete: "off", ...props }));
+}
+
+/** A row of buttons where one is chosen. `options` maps each value to its text. */
+export function choice(label, id, options, chosen, pick) {
+  return h("div", { class: "switch", role: "group", "aria-label": label }, Object.entries(options).map(([value, text]) =>
+    h("button", { type: "button", id: `${id}-${value}`, "aria-pressed": String(value === String(chosen)), onclick: () => pick(value) }, text)));
 }

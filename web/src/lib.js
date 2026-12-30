@@ -1,14 +1,19 @@
 // Shared by all pages: server calls, building elements, dialogs and messages.
 
 /** Make an element. Strings become plain text, never HTML. */
-export function h(tag, props = {}, ...children) {
-  const element = document.createElement(tag);
+export const h = (tag, props, ...children) => build(document.createElement(tag), props, children);
+
+/** The same for the inside of a drawing. */
+export const svg = (tag, props, ...children) =>
+  build(document.createElementNS("http://www.w3.org/2000/svg", tag), props, children);
+
+function build(element, props = {}, children) {
   for (const [name, value] of Object.entries(props)) {
     if (value == null || value === false) continue;
     if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
     else element.setAttribute(name, value === true ? "" : value);
   }
-  element.append(...children.flat().filter((child) => child != null && child !== false));
+  element.append(...children.flat(Infinity).filter((child) => child != null && child !== false));
   return element;
 }
 
@@ -19,14 +24,15 @@ export function draw(parent, ...children) {
   if (focused) document.getElementById(focused)?.focus();
 }
 
-/** Call the server. Failures throw an Error with the message to show and a `code`. */
+/** Call the server. `body` is sent as JSON, or as it is when it is a photo. Failures throw an Error with the message to show and a `code`. */
 export async function api(path, { method = "GET", body, headers = {} } = {}) {
+  const isPhoto = body instanceof Blob;
   let response;
   try {
     response = await fetch(path, {
       method,
-      headers: { ...headers, ...(body && { "Content-Type": "application/json" }) },
-      body: body && JSON.stringify(body),
+      headers: { ...headers, ...(body && !isPhoto && { "Content-Type": "application/json" }) },
+      body: body && !isPhoto ? JSON.stringify(body) : body,
     });
   } catch {
     throw failure("offline", "Cannot reach the restaurant. Check your connection.");
@@ -93,7 +99,7 @@ export function toast(message) {
   document.getElementById("toast")?.remove();
   const box = h("p", {
     id: "toast", role: "alert",
-    class: "fixed inset-x-4 top-4 z-50 mx-auto max-w-md rounded-card bg-ink p-4 text-center font-semibold text-bg shadow-lg",
+    class: "fixed inset-x-4 top-4 z-50 mx-auto max-w-md rounded-card bg-ink p-4 text-center font-semibold text-bg shadow-lg ring-2 ring-highlight",
   }, message);
   // An open dialog covers the page, so the message has to go inside it.
   ([...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body).append(box);

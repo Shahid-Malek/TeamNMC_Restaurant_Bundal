@@ -4,7 +4,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 import config
-from seed import seed
+from seed import seed, seed_floor
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 
@@ -25,8 +25,9 @@ def transaction():
 
 def init():
     with transaction() as con:
-        if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'settings'").fetchone():
-            return
         for statement in SCHEMA.read_text().split(";"):
             con.execute(statement)
-        seed(con)
+        if not con.execute("SELECT 1 FROM settings").fetchone():
+            seed(con)
+        if not con.execute("SELECT 1 FROM floor").fetchone():  # also a database from before the floor plan
+            seed_floor(con)

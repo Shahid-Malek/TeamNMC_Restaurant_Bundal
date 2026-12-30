@@ -1,16 +1,17 @@
 ---
 import "./styles.css";
-const { title } = Astro.props;
+const { title, dark } = Astro.props;
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content={dark ? "#172C24" : "#244B3C"} />
     <title>{title}</title>
     <link rel="stylesheet" href="/theme.css" />
   </head>
-  <body>
+  <body class:list={{ "dark-panel": dark }}>
     <slot />
     <noscript>Please turn on JavaScript to use this page.</noscript>
   </body>

@@ -1,4 +1,4 @@
-CREATE TABLE settings (
+CREATE TABLE IF NOT EXISTS settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   name TEXT NOT NULL,
   lat REAL, lng REAL,
@@ -6,26 +6,42 @@ CREATE TABLE settings (
   gps_on INTEGER NOT NULL DEFAULT 1,
   wifi_name TEXT, wifi_password TEXT, review_url TEXT
 );
-CREATE TABLE tables (
+CREATE TABLE IF NOT EXISTS tables (
   id INTEGER PRIMARY KEY,
   label TEXT NOT NULL
 );
-CREATE TABLE sessions (
+CREATE TABLE IF NOT EXISTS floor (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  style TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  fixtures TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS places (
+  table_id INTEGER PRIMARY KEY REFERENCES tables(id),
+  x INTEGER NOT NULL,
+  y INTEGER NOT NULL,
+  seats INTEGER NOT NULL,
+  shape TEXT NOT NULL,
+  seating TEXT NOT NULL,
+  angle INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY,
   table_id INTEGER NOT NULL REFERENCES tables(id),
   split_n INTEGER,
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   closed_at TEXT
 );
-CREATE UNIQUE INDEX one_open_session ON sessions(table_id) WHERE closed_at IS NULL;
-CREATE TABLE guests (
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_session ON sessions(table_id) WHERE closed_at IS NULL;
+CREATE TABLE IF NOT EXISTS guests (
   id TEXT PRIMARY KEY,
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   device_id TEXT NOT NULL,
   name TEXT NOT NULL,
   UNIQUE (session_id, device_id)
 );
-CREATE TABLE menu_items (
+CREATE TABLE IF NOT EXISTS menu_items (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
@@ -37,14 +53,14 @@ CREATE TABLE menu_items (
   options TEXT NOT NULL DEFAULT '[]',
   active INTEGER NOT NULL DEFAULT 1
 );
-CREATE TABLE orders (
+CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY,
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   guest_id TEXT NOT NULL REFERENCES guests(id),
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','cooking','ready','served')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE order_items (
+CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES orders(id),
   menu_item_id INTEGER NOT NULL REFERENCES menu_items(id),
@@ -54,19 +70,19 @@ CREATE TABLE order_items (
   choices TEXT NOT NULL DEFAULT '[]',
   note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 100)
 );
-CREATE TABLE calls (
+CREATE TABLE IF NOT EXISTS calls (
   id INTEGER PRIMARY KEY,
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   done INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE spins (
+CREATE TABLE IF NOT EXISTS spins (
   id INTEGER PRIMARY KEY,
   device_id TEXT NOT NULL UNIQUE,
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   percent INTEGER NOT NULL
 );
-CREATE TABLE payments (
+CREATE TABLE IF NOT EXISTS payments (
   id INTEGER PRIMARY KEY,
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   guest_id TEXT NOT NULL REFERENCES guests(id),
@@ -75,4 +91,8 @@ CREATE TABLE payments (
   method TEXT NOT NULL CHECK (method IN ('upi_demo','cash')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (session_id, share_no)
+);
+CREATE TABLE IF NOT EXISTS scans (
+  id INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

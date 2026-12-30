@@ -56,13 +56,17 @@ Person B never edits `backend/` or `web/src/`. Everything in `web/public/` is co
 `web/public/theme.css` starts with:
 ```css
 :root {
-  --bg: #FFFFFF; --ink: #1B1B1F; --muted: #5F6068; --line: #E4E4E8;
-  --brand: #C81E3A; --on-brand: #FFFFFF;
-  --accent: #F6AE2D; --on-accent: #1B1B1F;
-  --ok: #1E7D4F; --radius: 12px;
+  --page: #F7F4ED; --bg: #FFFFFF; --ink: #26352E; --muted: #666960; --line: #DED6C7;
+  --brand: #244B3C; --on-brand: #F7F4ED;
+  --secondary: #71836A; --highlight: #E9DDC9; --panel: #172C24;
+  --accent: #C68B52; --on-accent: #172C24;
+  --danger: #C45C50; --danger-text: #9C5248;
+  --ok: #244B3C; --radius: 12px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 ```
+
+The colours are Heritage Luxury from `color-palette.md`. `--page` is the page background and `--bg` is for cards. `--muted` and `--danger-text` are darker than Warm Gray and Refined Red, because small text in those two is hard to read on ivory. The app has the same values built in, and `theme.css` wins if it exists.
 
 ## Review page rules
 - Shown to every customer after payment, whatever their experience was.
@@ -115,6 +119,14 @@ Each dish has an `options` list, stored as JSON text:
 - Menu scan fills `options` only with choices printed on the menu, such as Half and Full. The smallest price is the dish price. It never invents extras.
 - The owner panel has one button that adds the Mild, Medium, Hot group to a dish.
 
+## Menu scan
+- Groq (`GROQ_MODEL`) reads the photo. Gemini (`GEMINI_MODEL`) is asked only if Groq fails. Each is asked once per scan.
+- To limit the cost: staff only, one scan at a time, 10 scans in 24 hours, photos shrunk to 1600 px, answers of 4000 tokens at most (about 45 dishes; scan a longer menu in parts).
+- A price that cannot be read is `null`, in `price_paise` or in the `extra_paise` of a size. Publishing is refused until the owner fills it in.
+- The draft stays on the owner's device until it is published or thrown away. More photos and dishes can be added to it.
+- Publishing switches the old dishes off. The owner can put them back one by one.
+- Scan and publish error codes: `no_ai_key`, `scan_busy`, `scan_limit`, `photo_too_big`, `bad_photo`, `no_dishes`, `menu_too_long`, `scan_failed`, `price_missing`
+
 ## Revenue calculator (owner panel)
 From real orders:
 - **Received:** all payments made
@@ -140,6 +152,22 @@ CREATE TABLE settings (
 CREATE TABLE tables (
   id INTEGER PRIMARY KEY,
   label TEXT NOT NULL
+);
+CREATE TABLE floor (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  style TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  fixtures TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE places ( -- a table without a place has been removed
+  table_id INTEGER PRIMARY KEY REFERENCES tables(id),
+  x INTEGER NOT NULL,
+  y INTEGER NOT NULL,
+  seats INTEGER NOT NULL,
+  shape TEXT NOT NULL,
+  seating TEXT NOT NULL,
+  angle INTEGER NOT NULL
 );
 CREATE TABLE sessions (
   id INTEGER PRIMARY KEY,
@@ -207,6 +235,10 @@ CREATE TABLE payments (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (session_id, share_no)
 );
+CREATE TABLE scans (
+  id INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 ```
 `order_items.price_paise` is the price of one portion with its extras already added.
 
@@ -243,9 +275,12 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 | `GET /api/tables` | | `[{"id","label","open"}]` |
 | `POST /api/tables/{id}/open` | | `{"ok":true}` |
 | `GET /api/tables/{id}/qr.png` | public, no PIN | PNG image |
-| `POST /api/menu/scan` | form file `photo` | `{"items":[Item without id]}`, nothing saved |
+| `GET /api/floor` | | `Floor` |
+| `PUT /api/floor` | `Floor`; a new table has `"id":null`, a table that is left out is removed | `Floor` |
+| `POST /api/menu/scan` | the JPG itself as the body (3 MB at most) | `{"items":[Item without id]}`, a draft, nothing published |
+| `GET /api/menu/all` | | `{"items":[Item plus "active"]}`, also the dishes guests cannot see |
 | `POST /api/menu/publish` | `{"items":[...]}` | `{"count":18}`, replaces the active menu |
-| `PATCH /api/menu/{id}` | any of `price_paise`, `stock`, `active`, `options` | `Item` |
+| `PATCH /api/menu/{id}` | any of `price_paise`, `stock`, `active`, `options` | `Item` plus `active` |
 | `GET /api/settings`, `PATCH /api/settings` | settings fields | settings |
 | `GET /api/revenue` | | `Revenue` |
 | `POST /api/reset-demo` | | clears sessions, orders, spins and payments, keeps the menu |
@@ -258,6 +293,7 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
   "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"spun":false,"reward_percent":10,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
   "Bill": {"items":[{"name":"Paneer Tikka","choices":["Full"],"qty":2,"amount_paise":68000}],"subtotal_paise":68000,"discount_paise":6800,"total_paise":61200,"n":3,"locked":false,"shares":[{"no":1,"amount_paise":20400,"paid":false}],"can_pay":true,"closed":false},
   "KitchenOrder": {"id":5,"table":"Table 3","by":"Asha","status":"new","created_at":"...","items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]},
+  "Floor": {"style":"wood","width":1200,"height":800,"tables":[{"id":1,"label":"Table 1","x":140,"y":160,"seats":2,"shape":"round","seating":"chairs","angle":90,"open":false}],"fixtures":[{"kind":"door","x":200,"y":808,"w":120,"h":15,"angle":180}]},
   "Revenue": {"received_paise":61200,"pending_paise":0,"discount_paise":6800,"tables_served":1,"average_paise":61200,"by_dish":[{"name":"Paneer Tikka","qty":2,"amount_paise":68000}],"low_stock":[{"name":"Dal Makhani","stock":2}]}
 }
 ```
@@ -265,6 +301,14 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 
 ### Error codes the customer page must handle
 `table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bad_guest`
+
+## Floor plan
+- The Tables tab shows a floor plan or buttons. The choice is kept on that device.
+- The plan is a drawing in centimetres. `x`, `y` is the middle of a thing and `angle` is a multiple of 45.
+- Tables have 2, 4, 6 or 8 seats, are round, square or long, and have chairs or booth sofas. An open table is dark, says "Open" and has its chairs pulled out.
+- Fixtures: wall, door, window, counter, kitchen, washroom, plant. Doors and windows jump into the closest outer wall.
+- Edits stay on the device until "Save layout". The last save wins.
+- An open table can be moved and changed but not removed. The number of a removed table is never used again, so an old QR code cannot open another table.
 
 ## Location check
 - It keeps people outside the restaurant from ordering. It is off until the owner saves the location, and the owner can switch it off.

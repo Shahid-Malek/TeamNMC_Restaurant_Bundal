@@ -112,14 +112,14 @@ function view() {
 
 function header() {
   const { restaurant, table, wifi } = state.table;
-  return h("header", { class: "sticky top-0 z-10 border-b border-line bg-bg" },
+  return h("header", { class: "sticky top-0 z-10 bg-brand text-on-brand" },
     h("div", { class: "mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3" },
       h("div", { class: "min-w-0" },
-        h("p", { class: "truncate text-sm text-muted" }, restaurant),
+        h("p", { class: "truncate text-sm text-highlight" }, restaurant),
         h("h1", { class: "text-2xl leading-tight font-extrabold" }, table)),
       h("div", { class: "flex shrink-0 gap-2" },
         isOrdering() && h("button", { id: "call", class: "btn px-3", onclick: asDiner(callWaiter) }, "Call waiter"),
-        wifi && h("button", { id: "wifi", class: "btn px-3 text-brand", onclick: () => showWifi(wifi) }, "Wi-Fi"))));
+        wifi && h("button", { id: "wifi", class: "btn px-3", onclick: () => showWifi(wifi) }, "Wi-Fi"))));
 }
 
 function footer() {
@@ -195,7 +195,7 @@ function menuView() {
   const categories = [...new Set(state.menu.map((dish) => dish.category))];
   return categories.map((category) => h("section", { class: "mb-8" },
     h("h2", { class: "mb-2 text-lg font-extrabold" }, category),
-    h("ul", { class: "divide-y divide-line rounded-card bg-bg" }, 
+    h("ul", { class: "card divide-y divide-line" }, 
       state.menu.filter((dish) => dish.category === category).map(dishRow))));
 }
 
@@ -209,8 +209,8 @@ function dishRow(dish) {
     h("span", { class: "flex items-center gap-2 text-lg leading-tight font-bold" }, vegMark(dish), dish.name),
     h("span", { class: "font-semibold" }, money(dish.price_paise)),
     dish.description && h("span", { class: "text-muted" }, dish.description),
-    soldOut && h("span", { class: "font-bold text-brand" }, "Sold out"),
-    !soldOut && dish.stock <= 5 && h("span", { class: "font-bold text-brand" }, `Only ${dish.stock} left`)),
+    soldOut && h("span", { class: "font-bold text-danger-text" }, "Sold out"),
+    !soldOut && dish.stock <= 5 && h("span", { class: "font-bold text-danger-text" }, `Only ${dish.stock} left`)),
   photo(dish)));
 }
 
@@ -339,7 +339,7 @@ function cartRow(line, paint) {
     h("div", { class: "min-w-0" },
       h("p", { class: "text-lg font-semibold" }, dish?.name ?? "No longer on the menu"),
       details({ note: line.note, choices: line.choices.map((c) => c.choice) }),
-      spare < 0 && h("p", { class: "font-bold text-brand" }, dish.stock ? `Only ${dish.stock} left` : "Sold out"),
+      spare < 0 && h("p", { class: "font-bold text-danger-text" }, dish.stock ? `Only ${dish.stock} left` : "Sold out"),
       h("p", { class: "text-muted" }, money(linePrice(line)))),
     stepper(line.qty, 0, Math.min(20, line.qty + spare), setQty));
 }
@@ -415,7 +415,7 @@ function splitPanel(bill) {
     state.people = people;
     refresh().catch((error) => toast(error.message));
   };
-  return h("section", { class: "rounded-card bg-bg p-4" },
+  return h("section", { class: "card p-4" },
     h("div", { class: "flex items-center justify-between gap-4" },
       h("h2", { class: "font-bold" }, bill.locked ? `Split ${bill.n} ways` : "Split between"),
       !bill.locked && stepper(bill.n, 1, 20, setPeople)),
@@ -487,7 +487,7 @@ function gamesView() {
     onclick: file === "wheel" ? asDiner(openGame(file, name)) : openGame(file, name),
   }, h("span", { class: "block text-lg" }, name),
   file === "wheel" && h("span", { class: "block font-normal text-muted" }, wheelNote)))),
-  me?.reward_percent > 0 && h("li", { class: "p-2 font-semibold text-ok" }, `Your table has ${me.reward_percent}% off.`));
+  me?.reward_percent > 0 && h("li", { class: "rounded-card border-l-4 border-accent bg-highlight p-3 font-semibold" }, `Your table has ${me.reward_percent}% off.`));
 }
 
 const openGame = (file, name) => () => openFrame(name, `/games/${file}.html`);

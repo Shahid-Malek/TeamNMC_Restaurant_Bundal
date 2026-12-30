@@ -3,9 +3,9 @@ import { details, h, once } from "./lib.js";
 import { asStaff, staffPage } from "./staff.js";
 
 const COLUMNS = [
-  { status: "new", title: "New", next: "cooking", action: "Start cooking" },
-  { status: "cooking", title: "Cooking", next: "ready", action: "Mark ready" },
-  { status: "ready", title: "Ready", next: "served", action: "Mark served" },
+  { status: "new", title: "New", rail: "bg-highlight text-panel", next: "cooking", action: "Start cooking" },
+  { status: "cooking", title: "Cooking", rail: "bg-accent text-on-accent", next: "ready", action: "Mark ready" },
+  { status: "ready", title: "Ready", rail: "bg-secondary text-panel", next: "served", action: "Mark served" },
 ];
 
 async function load() {
@@ -22,7 +22,7 @@ function view({ orders, calls }, refresh) {
       const mine = orders.filter((order) => order.status === column.status);
       return h("section", {},
         // The rail that the paper tickets hang from.
-        h("h2", { class: "relative z-10 flex justify-between rounded-card bg-ink px-4 py-2 text-lg font-bold text-bg" },
+        h("h2", { class: `relative z-10 flex justify-between rounded-card px-4 py-2 text-xl font-bold ${column.rail}` },
           h("span", {}, column.title), h("span", {}, mine.length)),
         h("div", { class: "-mt-1 px-2" }, mine.map((order) => ticket(order, column, refresh))));
     })));
@@ -33,7 +33,7 @@ function callRow(call, refresh) {
     await asStaff(`/api/calls/${call.id}/done`, { method: "POST" });
     await refresh();
   };
-  return h("li", { class: "flex items-center justify-between gap-4 rounded-card bg-accent p-3 text-lg font-bold text-on-accent" },
+  return h("li", { class: "flex items-center justify-between gap-4 rounded-card border-2 border-danger bg-bg p-3 text-lg font-bold text-danger-text" },
     `${call.table} needs a waiter`,
     h("button", { id: `call-${call.id}`, class: "btn", onclick: once(done) }, "Done"));
 }

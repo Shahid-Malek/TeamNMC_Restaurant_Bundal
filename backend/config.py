@@ -20,7 +20,11 @@ load_env(ROOT / ".env")
 DB_PATH = ROOT / "backend" / "data.db"
 STAFF_PIN = os.environ.get("STAFF_PIN", "")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://localhost:8000").rstrip("/")
+# Menu scan: Groq is asked first, Gemini only if Groq fails.
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GROQ_MODEL = os.environ.get("GROQ_MODEL") or "qwen/qwen3.8-27b"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 
 if not STAFF_PIN:
     raise SystemExit("STAFF_PIN is missing. Copy .env.example to .env and set it.")

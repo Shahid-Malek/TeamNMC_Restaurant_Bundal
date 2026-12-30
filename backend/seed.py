@@ -38,6 +38,31 @@ DISHES = [
     ("Sweet Lassi", "Chilled yoghurt drink", "Drinks", 8000, 1, "drink", []),
 ]
 
+# The floor plan. Everything is in centimetres and x, y is the middle of the thing.
+ROOM = ("wood", 1200, 800)
+# x, y, seats, shape, seating, angle
+PLACES = [
+    (140, 160, 2, "round", "chairs", 90),
+    (380, 170, 4, "square", "chairs", 0),
+    (700, 170, 6, "long", "chairs", 0),
+    (140, 430, 4, "long", "booth", 0),
+    (430, 460, 8, "round", "chairs", 0),
+    (800, 440, 8, "long", "chairs", 0),
+]
+# kind, x, y, w, h, angle
+FIXTURES = [
+    ("window", 250, -8, 200, 15, 0),
+    ("window", 700, -8, 300, 15, 0),
+    ("window", -8, 430, 200, 15, 270),
+    ("door", 200, 808, 120, 15, 180),
+    ("washroom", 1100, 90, 200, 180, 0),
+    ("kitchen", 1040, 690, 320, 220, 0),
+    ("counter", 700, 745, 260, 70, 0),
+    ("plant", 50, 745, 60, 60, 0),
+    ("plant", 350, 745, 60, 60, 0),
+    ("plant", 1140, 250, 60, 60, 0),
+]
+
 
 def seed(con):
     con.execute(
@@ -49,3 +74,11 @@ def seed(con):
         "INSERT INTO menu_items (name, description, category, price_paise, is_veg, image, options)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
         [(*dish, json.dumps(options)) for *dish, options in DISHES])
+
+
+def seed_floor(con):
+    fixtures = [dict(zip(("kind", "x", "y", "w", "h", "angle"), fixture)) for fixture in FIXTURES]
+    con.execute("INSERT INTO floor (id, style, width, height, fixtures) VALUES (1, ?, ?, ?, ?)",
+                (*ROOM, json.dumps(fixtures)))
+    con.executemany("INSERT INTO places (table_id, x, y, seats, shape, seating, angle) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [(n, *place) for n, place in enumerate(PLACES, 1)])
