@@ -31,6 +31,7 @@ MAX_GUESTS = 40  # in one visit; stops one phone from filling a table with made-
 SCANS_PER_DAY = 10  # each scan can cost money
 MAX_PHOTO = 3_000_000  # bytes; the owner page shrinks photos to well below this
 SUGGESTIONS_PER_GUEST = 10  # in 10 minutes
+SUGGESTIONS_PER_VISIT = 30  # for the whole table, because one phone can join as many guests
 SUGGESTIONS_PER_DAY = 100  # for the whole restaurant. Groq allows as many without a paid plan
 SUGGESTIONS_AT_ONCE = 3
 ISO_TIME = "strftime('%Y-%m-%dT%H:%M:%SZ', o.created_at)"
@@ -228,6 +229,7 @@ class ChatMessage(BaseModel):
 class Chat(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=6)  # the newest last
     veg: bool = False  # an earlier message asked for vegetarian food
+    allergy: text(suggest.MAX_TEXT, shortest=0) = ""  # what earlier messages said about allergies
 
     @model_validator(mode="after")
     def guest_speaks_last(self):
@@ -497,24 +499,34 @@ def suggest_dishes(body: Chat, x_guest: GuestId = ""):
         raise ApiError(503, "bot_busy", "Many guests are asking right now. Please try again in a few seconds.")
     try:
         with transaction() as con:
-            count_suggestion(con, find_guest(con, x_guest))
+            counted = count_suggestion(con, find_guest(con, x_guest))
             dishes = con.execute("SELECT * FROM menu_items WHERE active AND stock > 0 ORDER BY id").fetchall()
             popular = popular_dishes(con)
-        return suggest.suggest(dishes, popular, body.messages, body.veg)
+        return suggest.suggest(dishes, popular, body.messages, body.veg, body.allergy)
+    except ApiError as error:
+        if error.code == "bot_busy":  # Groq refused at once, so this question used nothing
+            with transaction() as con:
+                con.execute("DELETE FROM suggestions WHERE id = ?", (counted,))
+        raise
     finally:
         asking.release()
 
 
 def count_suggestion(con, guest):
-    open_session(con, guest)
+    """Return the id of the new row, or refuse."""
+    session = open_session(con, guest)
     recent = con.execute("SELECT COUNT(*) FROM suggestions WHERE guest_id = ? AND created_at > datetime('now', '-10 minutes')",
                          (guest["id"],)).fetchone()[0]
     if recent >= SUGGESTIONS_PER_GUEST:
         raise ApiError(429, "bot_too_fast", "You have asked many times in 10 minutes. Wait a little, or ask the staff.")
+    visit = con.execute("SELECT COUNT(*) FROM suggestions JOIN guests ON guests.id = guest_id WHERE session_id = ?",
+                        (session["id"],)).fetchone()[0]
+    if visit >= SUGGESTIONS_PER_VISIT:
+        raise ApiError(429, "bot_limit", "Your table has used all its suggestions. The staff can help you choose.")
     today = con.execute("SELECT COUNT(*) FROM suggestions WHERE created_at > datetime('now', '-1 day')").fetchone()[0]
     if today >= SUGGESTIONS_PER_DAY:
         raise ApiError(429, "bot_limit", "There are no more suggestions today. The staff can help you choose.")
-    con.execute("INSERT INTO suggestions (guest_id) VALUES (?)", (guest["id"],))
+    return con.execute("INSERT INTO suggestions (guest_id) VALUES (?)", (guest["id"],)).lastrowid
 
 
 @app.post("/api/call")

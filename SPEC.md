@@ -189,10 +189,11 @@ Each dish has an `options` list, stored as JSON text:
 - Groq (`CHATBOT_MODEL`, or else `GROQ_MODEL`) answers with its own key, `CHATBOT_API_KEY`. Without that key the helper is hidden.
 - The AI gets the messages, its own last answers and the menu without sold-out dishes. It never gets names, tables, locations or device ids.
 - The AI only picks dish ids, quantities and reasons. The server drops unknown and sold-out dishes and limits quantities to the stock. The phone takes names and prices from the menu.
-- Vegetarian requests are recognised by words in the code (English, Hindi, Gujarati) and by the AI. Then the AI does not see other dishes, and dishes with `is_veg` false or null are dropped from the answer. This stays on for the chat until the guest asks for meat.
-- A budget that the guest wrote is kept by the server: it takes portions off the end of the list until the sum fits.
-- It never says that a dish is safe for an allergy. Such sentences are removed, and the guest is told to ask the staff.
-- To limit the cost: 300 characters per message, the last 6 messages, answers of 900 tokens and 8 dishes at most, 10 requests per guest in 10 minutes, 100 in 24 hours for the restaurant (Groq's own limit without a paid plan, which also allows about 6 a minute), 3 at once, 15 seconds each. Failed requests count too. `reset-demo` does not reset the 24 hours.
+- Vegetarian requests are recognised by words in the code (English, Hindi, Gujarati) and by the AI. Then the AI does not see other dishes, and dishes with `is_veg` false or null are dropped from the answer. This stays on for the chat until the guest asks for meat. Word rules cannot know every sentence, so unclear ones lean towards vegetarian and every dish shows its veg mark.
+- A budget that the guest wrote is kept by the server: it takes portions off the end of the list until the sum fits. A dish counts with its cheapest required choice.
+- It never says that a dish is safe for an allergy. Once a guest names an allergy or an ingredient to avoid, the page shows none of the AI's own words, only the dishes and a note to ask the staff. This stays on for the whole chat: the phone sends the guest's sentence back each time (`allergy`). In other chats, sentences that sound like such a promise are removed.
+- To limit the cost: 300 characters per message, the last 6 messages, answers of 900 tokens and 8 dishes at most, 10 requests per guest in 10 minutes, 30 per table visit, 100 in 24 hours for the restaurant (Groq's own limit without a paid plan), 3 at once, 15 seconds each. Failed requests count too, except when Groq asks to wait (`bot_busy`).
+- The whole menu is sent with each question: the first 60 characters of a description, and the choices of required options only. Without a paid plan Groq allows about 5 questions a minute with the 12 demo dishes and 2 with 60 dishes. Above about 130 dishes no question fits. `reset-demo` does not reset the 24 hours.
 - The AI is asked outside the database transaction, so orders never wait for it.
 - The chat is kept on the phone (`rb_chat`) and starts again with a new visit.
 - The chef in `web/public/bot/` is cut from the team's picture into four layers: spoon arm, body, free arm and eyes.
@@ -383,7 +384,7 @@ After joining, send the header `X-Guest: <guest_id>`.
 | `GET /api/me` | | `Me` |
 | `POST /api/orders` | `{"items":[OrderLine]}`, plus `"confirmed":true` after `confirm_big`, and `"key"` to make a repeat safe | `{"order_id","waiting":false}` |
 | `POST /api/call` | | `{"ok":true}` |
-| `POST /api/suggest` | `{"messages":[{"role":"guest","text":"Dinner for 4"}],"veg":false}`. An answer of the bot goes back as `"role":"bot"` with its `items` | `{"message","items":[{"id","qty","reason"}],"veg","budget_paise","ask_staff"}` |
+| `POST /api/suggest` | `{"messages":[{"role":"guest","text":"Dinner for 4"}],"veg":false,"allergy":""}`. `veg` and `allergy` come from the last answer. An answer of the bot goes back as `"role":"bot"` with its `items` | `{"message","items":[{"id","qty","reason"}],"veg","budget_paise","allergy"}` |
 | `POST /api/spin` | | `{"percent":10}` |
 | `GET /api/bill?n=3` | | `Bill` |
 | `POST /api/pay` | `{"n":3,"method":"upi_demo"}`, plus `"amount_paise"` and `"share_no"` to refuse a bill that has changed | `Bill` |

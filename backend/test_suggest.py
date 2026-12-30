@@ -58,7 +58,7 @@ def test_a_normal_answer(api, guest, ai):
                 "items": picks(api, "Paneer Tikka", "Chicken Biryani", qty=2)}
     answer = ok(ask(api, guest, "4 adults, mixed veg and non-veg, under ₹1000"))
     assert answer == {"message": "For 4 adults", "items": ai.reply["items"], "veg": False, "budget_paise": 100000,
-                      "ask_staff": False}
+                      "allergy": ""}
     assert len(ai.menu()) == 12
 
 
@@ -73,8 +73,7 @@ def test_the_ai_gets_the_menu_and_messages_but_nothing_about_the_guest(api, ai):
     assert [message["role"] for message in chat] == ["system", "user", "assistant", "user"]
     assert json.loads(chat[2]["content"]) == {"items": [{"id": 1, "qty": 2}], "sum": 440, "message": "Try this"}
     assert ai.menu()[0] == {"id": 1, "name": "Paneer Tikka", "about": "Grilled paneer with spices", "category": "Starters",
-                            "price": 220, "veg": True, "options": ["Size (required): Half, Full +120",
-                                                                   "Spice: Mild, Medium, Hot", "Extras: Extra cheese +40"]}
+                            "price": 220, "veg": True, "options": ["Size (required): Half, Full +120", "Spice", "Extras"]}
     sent = json.dumps(ai.sent)
     for private in ("Zubeida", "phone-", "Table 1", guest["X-Guest"], "secret-key", "welcome123"):
         assert private not in sent
@@ -122,9 +121,14 @@ def test_a_failed_answer(api, guest, ai, failure):
     assert ok(ask(api, guest))["message"] == "Back again"
 
 
-def test_the_guest_is_told_when_groq_wants_a_pause(api, guest, ai):
+def test_the_guest_is_told_when_groq_wants_a_pause_and_it_does_not_count(api, guest, ai, monkeypatch):
+    monkeypatch.setattr("app.SUGGESTIONS_PER_DAY", 1)
     ai.reply = HTTPError("https://api.groq.com", 429, "Too Many Requests", {}, None)
-    refused(ask(api, guest), "bot_busy")
+    for _ in range(12):
+        refused(ask(api, guest), "bot_busy")
+    ai.reply = {"message": "Hello", "items": []}
+    ok(ask(api, guest))
+    refused(ask(api, guest), "bot_limit")
 
 
 def test_a_guest_cannot_change_the_rules(api, guest, ai):
@@ -153,6 +157,14 @@ def test_a_list_over_the_budget_is_made_shorter(api, guest, ai, budget, left):
     ai.reply |= {"budget": budget, "items": picks(api, "Paneer Tikka", "Chicken Biryani") + picks(api, "Butter Naan", qty=2)}
     answer = ok(ask(api, guest, f"Under ₹{budget} for 2"))
     assert list(zip(names(api, answer), [item["qty"] for item in answer["items"]])) == left
+
+
+def test_the_budget_counts_a_size_that_costs_extra(api, guest, ai):
+    size = {"group": "Size", "required": True, "multi": False, "choices": [{"name": "Regular", "extra_paise": 10000}]}
+    dal, naan = picks(api, "Dal Makhani", "Butter Naan")
+    ok(api.patch(f"/api/menu/{dal['id']}", json={"options": [size]}, headers=PIN))
+    ai.reply |= {"budget": 350, "items": [dal, naan]}
+    assert names(api, ok(ask(api, guest, "Under 350"))) == ["Dal Makhani"]
 
 
 # Vegetarian requests
@@ -184,6 +196,11 @@ def test_the_ai_can_also_recognise_a_vegetarian_request(api, guest, ai):
     ("Veg dinner for 2", True), ("We are vegetarians", True), ("pure-veg please", True), ("vegan", True), ("Jain food", True),
     ("no meat please", True), ("I don’t eat meat", True), ("no non-veg", True), ("non veg nahi chahiye", True),
     ("Vegetarian, no chicken", True), ("no onions, veg", True), ("2 लोगों के लिए शाकाहारी खाना", True), ("sirf veg", True),
+    ("Vegetarian, nothing with chicken", True), ("We don't eat meat or fish", True), ("no chicken or fish, vegetarian please", True),
+    ("vegetarian, I can't eat meat", True), ("veg only, I hate chicken", True), ("Vegetarian without meat, fish or egg", True),
+    ("vegetarian and allergic to fish", True), ("vegetarian, fish allergy", True), ("anything except meat", True),
+    ("vegeterian dinner for 2", True), ("vegitarian food", True), ("veggies only", True),
+    ("no chicken, but fish is fine", False), ("non vegitarian", False), ("veg for me, chicken and fish for the others", False),
     ("2 vegetarians", True), ("all 4 of us are vegetarian", True), ("નોન વેજ નહીં", True),
     ("mixed veg and non-veg", False), ("nonveg", False), ("something with chicken", False), ("नॉन वेज", False),
     ("we are not vegetarian", False), ("one is vegetarian, my son wants chicken", False),
@@ -198,10 +215,27 @@ def test_diet_words(text, veg):
 def test_the_bot_never_promises_that_a_dish_is_safe(api, guest, ai):
     ai.reply |= {"message": "Please ask the staff first. All of these are nut-free and safe for you.",
                  "items": [picks(api, "Garlic Naan")[0] | {"reason": "Contains no nuts"}]}
+    answer = ok(ask(api, guest, "Something light"))
+    assert (answer["message"], answer["items"][0]["reason"], answer["allergy"]) == ("Please ask the staff first.", "", "")
+
+
+@pytest.mark.parametrize("promise", ["There are no nuts in this dish.", "Peanuts are not used here.", "You can eat this without worry."])
+def test_the_ai_has_no_say_about_an_allergy(api, guest, ai, promise):
+    ai.reply |= {"message": promise, "items": [picks(api, "Garlic Naan")[0] | {"reason": promise}]}
     answer = ok(ask(api, guest, "I have a peanut allergy"))
-    assert answer["ask_staff"] is True
-    assert (answer["message"], answer["items"][0]["reason"]) == ("Please ask the staff first.", "")
-    assert ok(ask(api, guest, "Something light"))["ask_staff"] is False
+    assert promise not in json.dumps(answer)
+    assert (names(api, answer), answer["allergy"]) == (["Garlic Naan"], "I have a peanut allergy")
+
+
+def test_an_allergy_is_remembered_for_the_whole_chat(api, guest, ai):
+    known = ok(ask(api, guest, "I have a peanut allergy"))["allergy"]
+    answer = ok(ask(api, guest, "something else", allergy=known))
+    assert answer["allergy"] == known
+    assert [m["content"] for m in ai.sent[-1]["messages"][1:]] == [known, "something else"]
+    both = ok(ask(api, guest, "Also lactose intolerant", allergy=known))["allergy"]
+    assert both == "I have a peanut allergy. Also lactose intolerant"
+    assert ok(ask(api, guest, "Also lactose intolerant", allergy=both))["allergy"] == both
+    refused(ask(api, guest, "hi", allergy="x" * 301), "bad_request")
 
 
 # Who may ask, and how often
@@ -244,6 +278,17 @@ def test_10_requests_per_guest_in_10_minutes(api, guest, ai):
     with transaction() as con:
         con.execute("UPDATE suggestions SET created_at = datetime('now', '-11 minutes')")
     refused(ask(api, guest), "bot_failed")
+
+
+def test_made_up_guests_cannot_use_up_the_day(api, ai):
+    open_table(api)
+    open_table(api, 2)
+    for phone in range(3):
+        guest = join(api, f"Phone {phone}")
+        for _ in range(10):
+            ok(ask(api, guest))
+    refused(ask(api, join(api, "Phone 4")), "bot_limit")
+    ok(ask(api, join(api, "Ravi", table=2)))
 
 
 def test_the_daily_limit_stays_after_a_reset(api, guest, ai, monkeypatch):

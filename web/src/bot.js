@@ -30,7 +30,7 @@ export function createBot(page) {
   document.body.append(button);
 
   function fresh() {
-    return { guest: null, veg: false, messages: [] };
+    return { guest: null, veg: false, allergy: "", messages: [] };
   }
 
   function save() {
@@ -52,7 +52,7 @@ export function createBot(page) {
   // Chat
 
   function open() {
-    if (chat.guest && chat.guest !== state.guest) chat = fresh(); // another visit
+    if (chat.guest && (!state.me || chat.guest !== state.guest)) chat = fresh(); // from an earlier visit
     const input = h("input", { id: "bot-text", class: "field", maxlength: 300, autocomplete: "off", enterkeyhint: "send",
       placeholder: "4 adults, not too spicy", "aria-label": "Your message", value: draft, oninput: () => { draft = input.value; } });
     const send = page.asDiner(async () => {
@@ -121,9 +121,9 @@ export function createBot(page) {
     const asked = chat;
     const messages = chat.messages.slice(-SENT).map(({ role, text, items = [] }) => ({ role, text, items: items.map(({ id, qty }) => ({ id, qty })) }));
     try {
-      const answer = await page.asGuest("/api/suggest", { method: "POST", body: { messages, veg: chat.veg } });
-      asked.veg = answer.veg;
-      asked.messages.push({ role: "bot", text: answer.message, items: answer.items, budget: answer.budget_paise, ask_staff: answer.ask_staff });
+      const answer = await page.asGuest("/api/suggest", { method: "POST", body: { messages, veg: chat.veg, allergy: chat.allergy } });
+      Object.assign(asked, { veg: answer.veg, allergy: answer.allergy });
+      asked.messages.push({ role: "bot", text: answer.message, items: answer.items, budget: answer.budget_paise, ask_staff: answer.allergy !== "" });
       problem = "";
     } catch (error) {
       problem = error.message;
