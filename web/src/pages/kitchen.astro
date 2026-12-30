@@ -1,8 +1,15 @@
 ---
 import Layout from "../Layout.astro";
 ---
-<Layout title="Kitchen | Restaurant Bundals" dark>
-  <div id="app"></div>
+<Layout title="Kitchen | Restaurant Bundals" panel="staff" mode="dark">
+  <div id="app">
+    <div class="bones grid gap-4 p-4">
+      <p class="sr-only" role="status">Loading</p>
+      <div class="flex gap-2"><i class="bone mr-auto h-11 w-36"></i><i class="bone h-11 w-28 rounded-full"></i><i class="bone size-11 rounded-full"></i></div>
+      <i class="bone h-13"></i>
+      <div class="grid gap-4 md:grid-cols-3">{[72, 56, 64].map((height) => <i class="bone" style={`height:${height / 4}rem`} />)}</div>
+    </div>
+  </div>
 </Layout>
 <script>
   import "../kitchen.js";

@@ -12,11 +12,18 @@ CREATE TABLE IF NOT EXISTS settings (
   big_portions INTEGER NOT NULL DEFAULT 15,
   turnaround_min INTEGER NOT NULL DEFAULT 20,
   loyalty_on INTEGER NOT NULL DEFAULT 1,
-  loyalty_percent INTEGER NOT NULL DEFAULT 20
+  loyalty_percent INTEGER NOT NULL DEFAULT 20,
+  max_table_portions INTEGER NOT NULL DEFAULT 60,
+  loyalty_needed INTEGER NOT NULL DEFAULT 8,
+  loyalty_title TEXT NOT NULL DEFAULT 'Loyalty card',
+  loyalty_ground TEXT NOT NULL DEFAULT '#134e4a',
+  loyalty_foil TEXT NOT NULL DEFAULT '#fb923c',
+  loyalty_shape TEXT NOT NULL DEFAULT 'star'
 );
 CREATE TABLE IF NOT EXISTS tables (
   id INTEGER PRIMARY KEY,
-  label TEXT NOT NULL
+  label TEXT NOT NULL,
+  reopen_at TEXT
 );
 CREATE TABLE IF NOT EXISTS floor (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -41,7 +48,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   split_n INTEGER,
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   closed_at TEXT,
-  terms TEXT
+  terms TEXT,
+  people INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_session ON sessions(table_id) WHERE closed_at IS NULL;
 CREATE TABLE IF NOT EXISTS guests (
@@ -66,6 +74,16 @@ CREATE TABLE IF NOT EXISTS menu_items (
   recommended INTEGER NOT NULL DEFAULT 0,
   special INTEGER NOT NULL DEFAULT 0,
   special_paise INTEGER
+);
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  image TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS pictures (
+  id TEXT PRIMARY KEY,
+  data BLOB NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS offers (
   id INTEGER PRIMARY KEY,
@@ -134,7 +152,8 @@ CREATE TABLE IF NOT EXISTS stamps (
 CREATE TABLE IF NOT EXISTS rewards (
   session_id INTEGER PRIMARY KEY REFERENCES sessions(id),
   card_id TEXT NOT NULL REFERENCES cards(id),
-  percent INTEGER NOT NULL
+  percent INTEGER NOT NULL,
+  stamps INTEGER NOT NULL DEFAULT 8
 );
 CREATE TABLE IF NOT EXISTS scans (
   id INTEGER PRIMARY KEY,

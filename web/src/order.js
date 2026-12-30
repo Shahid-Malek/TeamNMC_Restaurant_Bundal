@@ -1,10 +1,19 @@
 // Customer page: opens on the menu after the scan. Also cart, order status, bill, demo payment and games.
-import { cardView, miniStamps, walletButton } from "./card.js";
-import { api, details, draw, findLocation, h, money, once, openDialog, poll, toast, transition } from "./lib.js";
+import "./bubble.js";
+import { cardColours, cardView, miniStamps, walletButton } from "./card.js";
+import { isPolite, starfall, taps } from "./eggs.js";
+import { api, details, draw, findLocation, h, modeButton, money, once, openDialog, picture, poll, svg, toast, transition } from "./lib.js";
 import { offerStrip, openOffers, welcome } from "./order-offers.js";
 import { dishPrice, less, percentOff, priceTag } from "./prices.js";
 
-const tableId = new URLSearchParams(location.search).get("t");
+const HERE = "rb_here"; // the table and tab this phone was on, so that a window closed by accident opens where it was
+const STAY = 6 * 60 * 60 * 1000; // milliseconds; after that a guest has surely left
+const kept = JSON.parse(localStorage.getItem(HERE) ?? "null");
+const here = kept && Date.now() - kept.at < STAY ? kept : null;
+const link = new URLSearchParams(location.search);
+const tableId = link.get("t") ?? here?.t;
+let wantsToPay = link.has("pay"); // from the code that a friend shows on the bill
+if (wantsToPay) history.replaceState(null, "", `?t=${tableId}`); // so that a reload does not open the payment again
 const cartKey = `rb_cart_${tableId}`;
 const app = document.getElementById("app");
 const TABS = { menu: "Menu", orders: "Orders", bill: "Bill", games: "Games" };
@@ -15,7 +24,7 @@ const LOCATION_HELP = {
   no_location: "We need it once, to check that you are in the restaurant. Please ask the staff to order for you.",
 };
 const DIETS = { all: "All", veg: "Veg", nonveg: "Non-veg" };
-const NO_FILTER = { diet: "all", most: 0, picks: false };
+const NO_FILTER = { diet: "all", most: 0, picks: false, words: "" };
 const CEILINGS = [10000, 15000, 20000, 30000, 50000]; // paise, for the price filter
 const GAMES = [
   ["wheel", "Spin the wheel"],
@@ -34,8 +43,8 @@ const state = {
   gst: null,
   filter: NO_FILTER,
   bill: null,
-  tab: "menu",
-  people: null, // how many ways to split; null means everyone who joined
+  tab: wantsToPay ? "bill" : here?.t === tableId && here.tab in TABS ? here.tab : "menu",
+  categories: [], // in the order of the menu, some with a photo
   cart: JSON.parse(localStorage.getItem(cartKey) ?? "[]"),
 };
 
@@ -51,15 +60,36 @@ async function refresh() {
   const next = { table: await api(`/api/tables/${tableId}/public`) };
   next.me = await loadMe(next.table);
   await attachCard(next.me);
-  const people = state.people ?? Math.min(next.me?.guests.length ?? 1, 20);
+  // Not part of the state: a clock that runs must not draw the page again and again.
+  opensAt = next.table.opens_in === null ? null : Date.now() + next.table.opens_in * 1000;
+  next.table.opens_in = opensAt !== null;
+  const people = next.me?.people ?? Math.min(next.me?.guests.length ?? 1, 20); // everyone who joined, until somebody picks a number
   const [menu, bill] = await Promise.all([api("/api/menu"), next.me && asGuest(`/api/bill?n=${people}`)]);
-  Object.assign(next, { menu: menu.items, offers: menu.offers, popular: menu.popular, gst: menu.gst, bill });
+  Object.assign(next, { menu: menu.items, categories: menu.categories, offers: menu.offers, popular: menu.popular, gst: menu.gst, bill });
   if (turn !== refreshes) return; // a newer refresh has started, so this answer is old
   Object.assign(state, next);
-  show();
+  await (shown ? show() : transition(show)); // the first time it takes the place of the grey blocks
   alertCancelled();
+  if (wantsToPay) return payNow();
   if (isOrdering()) welcome(state.offers, specials(), openDish);
 }
+
+/** After scanning a friend's payment code: straight to this phone's share, as soon as the bill can be paid. */
+function payNow() {
+  if (!state.me?.open || state.me.paid.length) wantsToPay = !state.me; // wait only for the location
+  else if (state.bill.can_pay) {
+    wantsToPay = false;
+    openPayment(state.bill, myShare(state.bill));
+  }
+}
+
+let opensAt = null; // when this table opens by itself, in this phone's time
+
+const countdown = () => {
+  const seconds = Math.max(0, Math.ceil((opensAt - Date.now()) / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+};
+setInterval(() => document.querySelectorAll("[data-countdown]").forEach((clock) => { clock.textContent = countdown(); }), 500);
 
 /** Tell every phone at the table once when the kitchen cancels an order. */
 function alertCancelled() {
@@ -83,7 +113,8 @@ async function loadMe(table) {
   const me = state.guest && await asGuest("/api/me").catch((error) => {
     if (error.code !== "bad_guest") throw error;
   });
-  if (me?.table === table.table) return me;
+  // A paid visit stays on this phone until the guest starts a new one. One without orders makes room by itself.
+  if (me?.table === table.table && (me.open || me.orders.some((order) => order.status !== "cancelled"))) return me;
   if (!table.open || table.location_check) return null;
   await join();
   return asGuest("/api/me");
@@ -104,7 +135,8 @@ async function join(name, place) {
   const body = { device_id: deviceId(), name, ...place };
   const { guest_id } = await api(`/api/tables/${tableId}/join`, { method: "POST", body });
   if (guest_id === state.guest) return;
-  Object.assign(state, { guest: guest_id, people: null });
+  if (state.guest && !wantsToPay) state.tab = "menu"; // a new visit starts with the menu
+  state.guest = guest_id;
   localStorage.setItem("rb_guest", guest_id);
 }
 
@@ -130,6 +162,7 @@ function show() {
   const now = JSON.stringify(state);
   if (now === shown) return;
   shown = now;
+  localStorage.setItem(HERE, JSON.stringify({ t: tableId, tab: state.tab, at: Date.now() }));
   draw(app, header(), h("main", { class: "mx-auto max-w-2xl px-4 pt-4 pb-40" }, view()), footer());
 }
 
@@ -162,16 +195,17 @@ function view() {
 function header() {
   const { restaurant, table, wifi } = state.table;
   const onHero = isOrdering() && state.tab === "menu";
-  const quiet = "btn border-accent bg-transparent px-3 text-on-brand hover:bg-panel";
-  return h("header", { class: "top-bar sticky top-0 z-10 bg-brand text-on-brand" },
+  const quiet = "btn px-3 max-[22rem]:px-2.5";
+  return h("header", { class: "top-bar sticky top-0 z-10 border-b border-line bg-page" },
     h("div", { class: "mx-auto flex h-17 max-w-2xl items-center justify-between gap-2 px-4" },
       h("div", { class: "min-w-0" },
-        h("h1", { class: `font-display text-2xl leading-tight ${onHero ? "before-hero" : ""}` }, table),
+        h("h1", { class: `font-display text-2xl leading-tight max-[22rem]:text-xl ${onHero ? "before-hero" : ""}` }, table),
         // The menu opens with the name in large, so here it appears once that has scrolled away.
-        h("p", { class: `truncate text-sm text-highlight ${onHero ? "after-hero" : ""}` }, restaurant)),
-      h("div", { class: "flex shrink-0 gap-2" },
+        h("p", { class: `truncate text-sm text-muted ${onHero ? "after-hero" : ""}` }, restaurant)),
+      h("div", { class: "flex shrink-0 gap-2 max-[22rem]:gap-1.5" },
         isOrdering() && h("button", { id: "call", class: quiet, onclick: asDiner(callWaiter) }, "Call waiter"),
-        wifi && h("button", { id: "wifi", class: quiet, onclick: () => showWifi(wifi) }, "Wi-Fi"))));
+        wifi && h("button", { id: "wifi", class: quiet, onclick: () => showWifi(wifi) }, "Wi-Fi"),
+        modeButton()))); // the last one, so that it is in the same spot on every tab
 }
 
 let lastCount = 0; // so that the cart button moves only when something was added
@@ -185,13 +219,10 @@ function footer() {
     count > 0 && h("div", { class: "mx-auto max-w-2xl px-4 pt-3" },
       h("button", { id: "cart", class: `btn-main flex w-full items-center justify-between ${news || ""}`, onclick: openCart },
         h("span", {}, `View cart (${count})`), h("span", {}, money(cartTotal())))),
-    h("nav", { class: "mx-auto grid max-w-2xl grid-cols-4", "aria-label": "Sections" },
+    h("nav", { id: "tabs", class: "bubbles mx-auto grid max-w-2xl grid-cols-4 p-2", "aria-label": "Sections" },
       Object.entries(TABS).map(([tab, label]) => h("button", {
-        id: `tab-${tab}`,
-        class: `relative min-h-14 font-semibold ${tab === state.tab ? "text-brand" : "text-muted"}`,
-        "aria-current": tab === state.tab && "page",
-        onclick: () => goTo(tab),
-      }, tab === state.tab && h("span", { class: "tab-mark absolute inset-x-4 top-0 h-1 rounded-b-full bg-accent" }), label))));
+        id: `tab-${tab}`, "aria-current": tab === state.tab && "page", onclick: () => goTo(tab),
+      }, label))));
 }
 
 async function callWaiter() {
@@ -223,6 +254,12 @@ function copyText(text, parent) {
 }
 
 function closedView() {
+  if (state.table.opens_in) {
+    return h("section", { class: "ticket mt-6 grid gap-2 text-center" },
+      h("h2", { class: "title" }, "This table is being made ready"),
+      h("p", { class: "text-7xl font-extrabold tabular-nums text-brand", role: "timer", "data-countdown": true }, countdown()),
+      h("p", {}, "The menu opens here by itself. Please keep this page open."));
+  }
   return h("section", { class: "ticket mt-6" },
     h("h2", { class: "title" }, "This table is not open yet"),
     h("p", { class: "mt-2" }, "Ask the staff to open it. The menu will appear here by itself."));
@@ -255,26 +292,91 @@ const discount = (dish) => percentOff(dish, state.offers, reward(), spent());
 const priceNow = (dish) => less(dishPrice(dish), discount(dish));
 const isPick = (dish) => dish.recommended || state.popular.includes(dish.id);
 
-function menuView() {
-  const { diet, most, picks } = state.filter;
-  const found = state.menu.filter((dish) =>
-    (diet === "all" || dish.is_veg === (diet === "veg")) && (!most || priceNow(dish) <= most) && (!picks || isPick(dish)));
+const norm = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); // "Jalapeño" is found with "jalapeno"
+
+/** The dishes to show, by section. A search looks through the whole menu, whatever the filters say. */
+function menuSections() {
+  const { diet, most, picks, words } = state.filter;
+  const wanted = norm(words).split(/\s+/).filter(Boolean);
+  const found = state.menu.filter((dish) => (wanted.length
+    ? wanted.every((word) => norm(`${dish.name} ${dish.category} ${dish.description}`).includes(word))
+    : (diet === "all" || dish.is_veg === (diet === "veg")) && (!most || priceNow(dish) <= most) && (!picks || isPick(dish))));
   const today = found.filter((dish) => dish.special);
   const rest = found.filter((dish) => !dish.special);
-  const sections = [["Today's special", today], ...[...new Set(rest.map((dish) => dish.category))].map((category) => [category, rest.filter((dish) => dish.category === category)])]
+  return [["Today's special", today], ...state.categories.map(({ name, image }) => [name, rest.filter((dish) => dish.category === name), image])]
     .filter(([, dishes]) => dishes.length);
+}
+
+function menuView() {
+  const sections = menuSections();
   return [
     hero(),
-    sections.length > 1 && sectionNav(sections.map(([title]) => title)),
-    offerStrip(state, reward(), spent(), () => openOffers(state.offers, specials(), openDish), openCard),
-    filters(),
-    ...sections.map(([title, dishes], n) => h("section", { id: `section-${n}`, class: `mb-10 ${dishes === today ? "rounded-card bg-highlight px-4 pt-5 pb-1" : ""}` },
-      h("h2", { class: "title mb-1" }, title),
-      h("ul", { class: `divide-y ${dishes === today ? "divide-accent/50" : "divide-line"}` }, dishes.map(dishRow)))),
-    !found.length && h("div", { class: "card grid gap-4 p-4" },
-      h("p", { class: "text-lg font-bold" }, "No dish matches these filters"),
-      h("button", { id: "clear", class: "btn-main", onclick: () => change({ filter: NO_FILTER }) }, "Show the whole menu")),
+    h("div", { class: "rail" }, search, sections.length > 1 && sectionNav(sections.map(([title]) => title))),
+    h("div", { class: "browse" }, offerStrip(state, reward(), spent(), () => openOffers(state.offers, specials(), openDish), openCard), filters()),
+    h("div", { id: "results" }, results(sections)),
   ];
+}
+
+function results(sections) {
+  const words = state.filter.words.trim();
+  const all = () => { closeSearch(); change({ filter: NO_FILTER }); };
+  const count = sections.reduce((sum, [, dishes]) => sum + dishes.length, 0);
+  search.querySelector("output").textContent = words ? `${count} found` : "";
+  if (!count) {
+    return [h("div", { class: "card grid gap-4 p-4" },
+      h("p", { class: "text-lg font-bold wrap-anywhere" }, words ? `No dish matches “${words}”` : "No dish matches these filters"),
+      h("button", { id: "clear", class: "btn-main", onclick: all }, "Show the whole menu"))];
+  }
+  return sections.map(([title, dishes, image], n) => {
+    const isToday = title === "Today's special";
+    return h("section", { id: `section-${n}`, class: `mb-10 ${isToday ? "rounded-card border border-accent px-4 pt-5 pb-1" : ""}` },
+      !words && picture(image, "mb-4 h-40 w-full rounded-card object-cover"),
+      h("h2", { class: "title mb-1" }, title),
+      h("ul", { class: `divide-y ${isToday ? "divide-accent/40" : "divide-line"}` }, dishes.map(dishRow)));
+  });
+}
+
+// Search: a round button that grows into a text box, over the names of the sections. Made once, so that a new drawing keeps what is being typed.
+
+const search = h("form", { class: "search", role: "search", onsubmit: (event) => { event.preventDefault(); wordBox().blur(); }, // puts the keyboard away
+  onkeydown: ({ key }) => { if (key === "Escape") endSearch(); } },
+h("button", { type: "button", id: "search", "aria-label": "Search the menu", "aria-expanded": "false", onclick: openSearch },
+  svg("svg", { viewBox: "0 0 24 24", class: "size-6 fill-none stroke-current stroke-[2.5]", "stroke-linecap": "round", "aria-hidden": "true" },
+    svg("circle", { cx: 10.5, cy: 10.5, r: 6.5 }), svg("path", { d: "M15.5 15.5 21 21" }))),
+h("input", { id: "words", type: "search", "aria-label": "Search the menu", placeholder: "Dish or ingredient", autocomplete: "off", enterkeyhint: "search", maxlength: 60, oninput: find }),
+h("output", { for: "words" }),
+h("button", { type: "button", "aria-label": "Close the search", onclick: endSearch },
+  svg("svg", { viewBox: "0 0 24 24", class: "size-6 fill-none stroke-current stroke-[2.5]", "stroke-linecap": "round", "aria-hidden": "true" }, svg("path", { d: "M6 6 18 18M18 6 6 18" }))));
+const wordBox = () => search.querySelector("input");
+
+function openSearch() {
+  search.dataset.open = "";
+  search.firstChild.setAttribute("aria-expanded", "true");
+  wordBox().focus({ preventScroll: true }); // in the same tap, or an iPhone does not open its keyboard
+  toResults("smooth");
+}
+
+/** Only the dishes are drawn again, so that the text box is left alone while somebody types. */
+function find() {
+  state.filter = { ...state.filter, words: wordBox().value };
+  draw(document.getElementById("results"), results(menuSections()));
+  shown = JSON.stringify(state);
+  toResults("instant");
+}
+
+/** The top of the dishes, right under the search. */
+const toResults = (behavior) => scrollTo({ top: document.querySelector(".hero").offsetHeight + 20, behavior });
+
+function closeSearch() {
+  wordBox().value = "";
+  delete search.dataset.open;
+  search.firstChild.setAttribute("aria-expanded", "false");
+}
+
+function endSearch() {
+  closeSearch();
+  change({ filter: { ...state.filter, words: "" } });
+  search.firstChild.focus({ preventScroll: true });
 }
 
 function hero() {
@@ -283,13 +385,18 @@ function hero() {
   return h("section", { class: "hero" },
     h("div", { class: "jali hero-door" }), h("div", { class: "jali hero-door" }),
     h("div", { class: "hero-name" },
-      h("p", { class: "font-display text-5xl leading-none text-balance" }, state.table.restaurant),
-      h("p", { class: "text-highlight wrap-anywhere" }, ask[0].toUpperCase() + ask.slice(1))));
+      h("p", { class: "font-display text-5xl leading-none text-balance", onclick: knock }, state.table.restaurant),
+      h("p", { class: "text-muted wrap-anywhere" }, ask[0].toUpperCase() + ask.slice(1))));
 }
+
+const knock = taps(7, () => { // an easter egg
+  starfall();
+  toast("You knocked seven times. The stars came down to say hello.");
+});
 
 function sectionNav(titles) {
   requestAnimationFrame(followScroll);
-  return h("nav", { id: "sections", class: "rail-nav", "aria-label": "Menu sections" },
+  return h("nav", { id: "sections", class: "bubbles rail-nav", "aria-label": "Menu sections" },
     titles.map((title, n) => h("a", { href: `#section-${n}`, onclick: (event) => {
       event.preventDefault(); // or the back button would go through every section
       document.getElementById(`section-${n}`).scrollIntoView();
@@ -300,12 +407,12 @@ function sectionNav(titles) {
 function followScroll() {
   const nav = document.getElementById("sections");
   if (!nav) return;
-  const links = [...nav.children];
-  const reading = links.findLast((link) => document.querySelector(link.hash)?.getBoundingClientRect().top < 200);
-  if (reading?.hasAttribute("aria-current") || (!reading && !nav.querySelector("[aria-current]"))) return;
-  links.forEach((link) => link.toggleAttribute("aria-current", link === reading));
-  reading?.setAttribute("aria-current", "true");
-  if (reading) nav.scrollTo({ left: reading.offsetLeft - (nav.clientWidth - reading.offsetWidth) / 2 });
+  const links = [...nav.querySelectorAll("a")];
+  const reading = links.findLast((link) => document.querySelector(link.hash)?.getBoundingClientRect().top < 200) ?? links[0];
+  if (reading.hasAttribute("aria-current")) return;
+  links.forEach((link) => link.removeAttribute("aria-current"));
+  reading.setAttribute("aria-current", "true");
+  nav.scrollTo({ left: reading.offsetLeft - (nav.clientWidth - reading.offsetWidth) / 2 });
 }
 addEventListener("scroll", followScroll, { passive: true });
 
@@ -314,22 +421,22 @@ function filters() {
   const set = (changes) => change({ filter: { ...filter, ...changes } });
   const prices = state.menu.map(priceNow);
   const useful = CEILINGS.filter((paise) => paise === filter.most || (paise >= Math.min(...prices) && paise < Math.max(...prices)));
+  const paise = { 0: "Any price", ...Object.fromEntries(useful.map((most) => [most, `Up to ₹${most / 100}`])) };
   return h("div", { class: "mb-6 flex flex-wrap gap-2" },
-    h("div", { class: "switch grow", role: "group", "aria-label": "Veg or non-veg" }, Object.entries(DIETS).map(([diet, label]) =>
-      h("button", { id: `diet-${diet}`, class: "flex items-center justify-center gap-2", "aria-pressed": String(diet === filter.diet), onclick: () => set({ diet }) },
+    h("div", { id: "diets", class: "bubbles switch grow", role: "group", "aria-label": "Veg or non-veg" }, Object.entries(DIETS).map(([diet, label]) =>
+      h("button", { id: `diet-${diet}`, class: "flex items-center justify-center gap-2 px-3", "aria-pressed": String(diet === filter.diet), onclick: () => set({ diet }) },
         diet !== "all" && h("span", { class: `${diet} rounded-[2px] bg-bg`, "aria-hidden": "true" }), label))),
-    h("select", { id: "most", class: "field w-auto grow font-semibold", "aria-label": "Price", onchange: ({ target }) => set({ most: Number(target.value) }) },
-      h("option", { value: 0 }, "Any price"),
-      useful.map((paise) => h("option", { value: paise, selected: paise === filter.most }, `Up to ₹${paise / 100}`))),
+    useful.length > 0 && h("div", { id: "prices", class: "bubbles switch switch-line w-full", role: "group", "aria-label": "Price" }, Object.entries(paise).map(([most, label]) =>
+      h("button", { id: `most-${most}`, "aria-pressed": String(Number(most) === filter.most), onclick: () => set({ most: Number(most) }) }, label))),
     state.menu.some(isPick) && h("button", { id: "picks", class: `${filter.picks ? "btn-main" : "btn"} min-h-12 grow`, "aria-pressed": String(filter.picks), onclick: () => set({ picks: !filter.picks }) }, "Recommended"));
 }
 
 function badges(dish) {
   const percent = discount(dish);
-  const badge = (text, style) => h("span", { class: `rounded-md px-2 py-0.5 text-sm font-bold ${style}` }, text);
+  const badge = (text, style) => h("span", { class: `rounded-full px-2.5 py-0.5 text-sm font-bold ${style}` }, text);
   const all = [
     percent > 0 && badge(`${percent}% off`, "bg-accent text-on-accent"),
-    dish.recommended && badge("Recommended", "bg-brand text-on-brand"),
+    dish.recommended && badge("Recommended", "border border-brand text-brand"),
     state.popular.includes(dish.id) && badge("Popular", "bg-highlight text-ink"),
   ].filter(Boolean);
   return all.length > 0 && h("span", { class: "flex flex-wrap gap-1.5" }, all);
@@ -339,9 +446,9 @@ function dishRow(dish) {
   const soldOut = dish.stock === 0;
   return h("li", { class: "rise" }, h("button", {
     id: `dish-${dish.id}`, disabled: soldOut, onclick: () => openDish(dish),
-    class: `flex w-full items-start justify-between gap-4 py-5 text-left transition-opacity active:opacity-60 ${soldOut ? "opacity-60" : ""}`,
+    class: `dish ${soldOut ? "opacity-60" : ""}`,
   },
-  h("span", { class: "grid min-w-0 grow gap-1.5" },
+  h("span", { class: "dish-words grid min-w-0 grow gap-1.5" },
     h("span", { class: "flex items-baseline justify-between gap-4 text-xl leading-tight font-semibold" },
       h("span", { class: "flex min-w-0 items-center gap-2.5" }, vegMark(dish), dish.name),
       h("span", { class: "shrink-0 text-lg" }, priceTag(priceNow(dish), dish.price_paise))),
@@ -349,7 +456,7 @@ function dishRow(dish) {
     dish.description && h("span", { class: "text-muted" }, dish.description),
     soldOut && h("span", { class: "font-bold text-danger-text" }, "Sold out"),
     !soldOut && dish.stock <= 5 && h("span", { class: "font-bold text-danger-text" }, `Only ${dish.stock} left`)),
-  photo(dish)));
+  photo(dish, soldOut)));
 }
 
 function vegMark(dish) {
@@ -357,13 +464,12 @@ function vegMark(dish) {
   return h("span", { class: dish.is_veg ? "veg" : "nonveg", role: "img", "aria-label": dish.is_veg ? "Veg" : "Non-veg" });
 }
 
-function photo(dish) {
-  const box = h("span", { class: "w-24 shrink-0 text-center text-[11px] text-muted" },
-    h("img", {
-      src: `/food/${encodeURIComponent(dish.image)}.jpg`, alt: "", width: 96, height: 80, loading: "lazy",
-      class: "h-20 w-24 rounded-card object-cover", onerror: () => box.remove(),
-    }), "Sample image");
-  return box;
+/** The photo with a plus on it, or only the plus. */
+function photo(dish, soldOut) {
+  const plus = !soldOut && h("span", { class: "dish-add", "aria-hidden": "true" }, h("span", {}, "Add"));
+  const image = picture(dish.image, "", () => box.replaceWith(plus || ""));
+  const box = image && h("span", { class: "dish-photo" }, image, plus);
+  return box ?? plus;
 }
 
 const inCart = (dish) => state.cart.filter((line) => line.dish === dish.id).reduce((sum, line) => sum + line.qty, 0);
@@ -383,6 +489,7 @@ function openDish(dish) {
     addToCart({ dish: dish.id, qty, choices: readChoices(form, dish), note: form.elements.note.value.trim() });
     dialog.close();
   } },
+  picture(dish.image, "h-52 w-full rounded-card object-cover"),
   dish.description && h("p", { class: "text-muted" }, dish.description),
   discount(dish) > 0 && h("p", { class: "rounded-card bg-highlight p-3 font-semibold" }, `${discount(dish)}% off is already in the price below.`),
   dish.options.map(optionGroup),
@@ -505,6 +612,7 @@ async function sendOrder(dialog, repaint, name, confirmed = false) {
     refresh().then(repaint, () => {}); // stock or the table has changed
     throw error;
   }
+  if (items.some((item) => isPolite(item.note))) toast("The kitchen read your note and says: with pleasure."); // an easter egg
   state.cart = [];
   dialog.close();
   goTo("orders");
@@ -547,9 +655,9 @@ function orderState({ id, status, reason }) {
 
 function progress(status, news) {
   const reached = Object.keys(STEPS).indexOf(status);
-  return h("ol", { class: "grid grid-cols-4 gap-1 text-sm" }, Object.values(STEPS).map((label, step) => h("li", {
+  return h("ol", { class: `grid grid-cols-4 gap-1 text-sm tone-${status}` }, Object.values(STEPS).map((label, step) => h("li", {
     class: step > reached ? "text-muted" : step === reached ? "font-bold" : "", "aria-current": step === reached && "step",
-  }, h("span", { class: `mb-1.5 block h-1 rounded-full ${step <= reached ? "bg-ok" : "bg-line"} ${step === reached && status !== "served" ? "busy" : ""} ${step === reached && news ? "fill" : ""}` }), label)));
+  }, h("span", { class: `mb-1.5 block h-1 rounded-full ${step <= reached ? "bg-(--tone)" : "bg-line"} ${step === reached && status !== "served" ? "busy" : ""} ${step === reached && news ? "fill" : ""}` }), label)));
 }
 
 function empty(message, label, tab) {
@@ -585,23 +693,38 @@ function billTicket(bill) {
 }
 
 function splitPanel(bill) {
-  const next = bill.shares.find((share) => !share.paid);
-  const setPeople = (people) => {
-    state.people = people;
-    refresh().catch((error) => toast(error.message));
-  };
+  const next = myShare(bill), { paid, number } = state.me;
+  const unpaid = bill.shares.filter((share) => !share.paid).length;
+  const setPeople = (n) => asGuest("/api/split", { method: "POST", body: { n } }).then(refresh).catch((error) => toast(error.message));
+  const pay = (style, text) => h("button", { id: "pay", class: `${style} w-full`, onclick: () => openPayment(bill, next) }, text);
   return h("section", { class: "card p-4" },
     h("div", { class: "flex items-center justify-between gap-4" },
       h("h2", { class: "font-bold" }, bill.locked ? `Split ${bill.n} ways` : "Split between"),
       !bill.locked && stepper(bill.n, 1, 20, setPeople)),
     h("ul", { class: "my-3 divide-y divide-line" }, bill.shares.map((share) => h("li", { class: "flex justify-between py-2" },
-      h("span", {}, `Share ${share.no}`, share.paid && h("b", { class: "text-ok" }, " Paid")),
+      h("span", {}, `Share ${share.no}`, (paid.includes(share.no) || (!paid.length && share === next && bill.n > 1)) && " (yours)", share.paid && h("b", { class: "text-ok" }, " Paid")),
       h("span", { class: "tabular-nums" }, money(share.amount_paise))))),
-    bill.can_pay
-      ? h("button", { id: "pay", class: "btn-main w-full", onclick: () => openPayment(bill, next) }, `Pay ${money(next.amount_paise)}`)
-      : h("p", { class: "font-semibold" }, "You can pay once every order has been served."),
+    !bill.can_pay ? h("p", { class: "font-semibold" }, "You can pay once every order has been served.")
+      : !paid.length ? pay("btn-main", `Pay ${money(next.amount_paise)}`)
+        : h("div", { class: "grid gap-3" },
+          h("p", { class: "font-semibold", role: "status" }, `You have paid. Waiting for ${unpaid} more ${unpaid === 1 ? "share" : "shares"}.`),
+          pay("btn", `Also pay share ${next.no}, ${money(next.amount_paise)}`)),
+    bill.n > 1 && h("button", { id: "invite", class: "btn mt-3 w-full", onclick: inviteToPay }, "Let the others pay on their phones"),
     bill.can_pay && !bill.locked && h("p", { class: "mt-3 text-sm text-muted" },
       "The first payment fixes the split. After that, nobody can order more."));
+}
+
+/** Everybody gets another share, so that phones that pay at the same moment do not get in each other's way. */
+function myShare(bill) {
+  const unpaid = bill.shares.filter((share) => !share.paid);
+  return unpaid.find((share) => share.no === state.me.number) ?? unpaid[0];
+}
+
+function inviteToPay() {
+  openDialog("Pay on your own phone", h("div", { class: "grid justify-items-center gap-4 text-center" },
+    h("img", { src: `/api/tables/${tableId}/qr.png?pay=1`, alt: `Payment code for ${state.table.table}`, class: "aspect-square w-full max-w-72 rounded-card" }),
+    h("p", { class: "text-lg" }, "Each person scans this with their phone camera. The bill opens there with their share, ready to pay."),
+    h("p", { class: "text-muted" }, `${state.table.table}, split ${state.bill.n} ways`)));
 }
 
 function openPayment(bill, share) {
@@ -613,9 +736,11 @@ function openPayment(bill, share) {
     content.querySelectorAll("button").forEach((button) => { button.disabled = true; });
     try {
       const after = await asGuest("/api/pay", { method: "POST", body: { n: bill.n, method, amount_paise: share.amount_paise, share_no: share.no } });
-      const mine = after.shares.filter((s) => s.paid).at(-1); // shares are paid in order
+      const left = after.shares.filter((s) => !s.paid).length;
+      dialog.querySelector("h2").textContent = "Paid";
       draw(content,
-        h("p", { class: "text-lg" }, `${money(mine.amount_paise)} is marked as paid. Demo payment, no money moves.`),
+        left > 0 && h("p", { class: "font-semibold" }, `${left} more ${left === 1 ? "share" : "shares"} to pay at this table.`),
+        h("p", { class: "text-lg" }, `${money(share.amount_paise)} is marked as paid. Demo payment, no money moves.`),
         reviewButton());
       // The card waits until this sheet is closed, so that no reward is shown next to the review button.
       if (loyalty) dialog.addEventListener("close", () => openCard(before));
@@ -629,7 +754,7 @@ function openPayment(bill, share) {
   draw(content,
     h("p", { class: "rounded-card bg-accent p-3 text-center font-bold text-on-accent" }, "Demo payment, no money moves"),
     h("p", { class: "text-center text-4xl font-extrabold tabular-nums" }, money(share.amount_paise)),
-    h("p", { class: "text-center text-muted" }, `1 of ${bill.n} equal shares`),
+    h("p", { class: "text-center text-muted" }, `Share ${share.no} of ${bill.n}`),
     h("button", { class: "btn-main", onclick: () => pay("upi_demo") }, "Pay by UPI (demo)"),
     h("button", { class: "btn", onclick: () => pay("cash") }, "Pay in cash (demo)"));
 }
@@ -641,7 +766,9 @@ const reviewButton = () =>
 function paidView() {
   return [
     h("section", { class: "ticket mt-6 grid gap-4" },
-      h("h2", { class: "title" }, "All paid. Thank you."), reviewButton()),
+      h("h2", { class: "title" }, "All paid. Thank you."), reviewButton(),
+      state.table.opens_in && h("p", { class: "text-muted" }, "The table opens for the next guests in ",
+        h("b", { class: "tabular-nums text-ink", role: "timer", "data-countdown": true }, countdown()), ".")),
     h("details", { id: "paid-bill" },
       h("summary", { class: "min-h-11 py-3 font-semibold" }, "Show the paid bill"), billTicket(state.bill), cardPanel()),
     state.table.open && h("button", { id: "again", class: "btn mt-6 w-full", onclick: once(orderAgain) }, "Start a new order"),
@@ -651,7 +778,7 @@ function paidView() {
 /** Forget the paid visit, then start like a new scan. */
 async function orderAgain() {
   localStorage.removeItem("rb_guest");
-  change({ guest: null, people: null, tab: "menu", cart: [] });
+  change({ guest: null, me: null, tab: "menu", cart: [] });
   await refresh();
 }
 
@@ -665,20 +792,20 @@ async function takeCard() {
 
 /** One line on the bill that opens the card. */
 function cardPanel() {
-  const { loyalty_percent: percent, card } = state.me;
+  const { loyalty_percent: percent, loyalty: look, card } = state.me;
   if (percent == null) return null;
-  return h("button", { id: "card", class: "card-line", onclick: once(() => openCard()) },
+  return h("button", { id: "card", class: "card-line", style: cardColours(look), onclick: once(() => openCard()) },
     h("span", { class: "grid text-left" },
-      h("span", { class: "font-display text-xl" }, "Loyalty card"),
-      h("span", { class: "text-highlight" }, !card ? `${percent}% off after 8 visits` : card.full ? `${percent}% off is ready` : `${card.stamps} of ${card.needed} visits`)),
-    miniStamps(card?.stamps ?? 0));
+      h("span", { class: "font-display text-xl" }, look.title),
+      h("span", {}, !card ? `${percent}% off after ${look.needed} visits` : card.full ? `${percent}% off is ready` : `${card.stamps} of ${card.needed} visits`)),
+    miniStamps(look, card?.stamps ?? 0));
 }
 
 /** The card, or an invitation to start one. `before` is the number of stamps before paying, so that a new one is pressed in. */
 async function openCard(before) {
-  const { loyalty_percent: percent, card: known, restaurant } = state.me;
+  const { loyalty_percent: percent, loyalty: look, card: known, restaurant } = state.me;
   const content = h("div", { class: "grid gap-4" });
-  const dialog = openDialog("Loyalty card", content);
+  const dialog = openDialog(look.title, content);
   const start = async () => {
     const card = await takeCard();
     paint(card, before ?? (known ? card.stamps : 0));
@@ -694,8 +821,8 @@ async function openCard(before) {
       walletButton(card));
   };
   if (known) return start().catch((error) => { dialog.close(); toast(error.message); });
-  draw(content, cardView({ restaurant, stamps: 0, needed: 8 }),
-    h("p", { class: "text-center text-lg" }, `Get one stamp for every visit you pay for here. 8 stamps take ${percent}% off one bill.`),
+  draw(content, cardView({ restaurant, stamps: 0, ...look }),
+    h("p", { class: "text-center text-lg" }, `Get one stamp for every visit you pay for here. ${look.needed} stamps take ${percent}% off one bill.`),
     h("button", { class: "btn-main", onclick: once(start) }, "Start my card"),
     h("p", { class: "text-center text-sm text-muted" }, "Free. We do not ask for a phone number or an email."));
 }
@@ -730,7 +857,7 @@ function gamesView() {
   me?.reward_percent > 0 && h("li", { class: "rounded-card border-l-4 border-accent bg-highlight p-3 font-semibold" }, `Your table has ${me.reward_percent}% off. The menu shows the lower prices.`));
 }
 
-const openGame = (file) => () => openFrame("Games", `/games/${file}.html`, "bg-panel text-page");
+const openGame = (file) => () => openFrame("Games", `/games/${file}.html`, "bg-[#101114] text-on-panel");
 
 function openFrame(title, src, colours = "bg-bg text-ink") {
   const dialog = openDialog(title, h("iframe", { src, title, class: "min-h-0 w-full grow border-0" }),

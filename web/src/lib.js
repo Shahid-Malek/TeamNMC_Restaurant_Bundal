@@ -28,9 +28,12 @@ export function draw(parent, ...children) {
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+const root = document.documentElement;
+const isStill = () => !document.startViewTransition || calm.matches || document.hidden || "flip" in root.dataset || document.querySelector("dialog[open]");
+
 /** Draw something new with a short movement, where the browser can. */
 export function transition(task) {
-  if (!document.startViewTransition || calm.matches || document.hidden || document.querySelector("dialog[open]")) return task();
+  if (isStill()) return task();
   const change = document.startViewTransition(task);
   change.ready.catch(() => {}); // skipped because another one started
   return change.updateCallbackDone;
@@ -105,6 +108,45 @@ export function once(task) {
       button.disabled = false;
     }
   };
+}
+
+/** Light or dark. The choice stays on this device, see public/mode.js. The new one spreads over the page from the button. */
+export function modeButton(style = "btn") {
+  const flip = async ({ currentTarget }) => {
+    localStorage.setItem("rb_mode", root.classList.contains("dark") ? "light" : "dark");
+    const apply = () => dispatchEvent(new Event("storage"));
+    if (isStill()) return apply();
+    const { left, top, width, height } = currentTarget.getBoundingClientRect();
+    const x = left + width / 2, y = top + height / 2;
+    const corner = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)); // the farthest one
+    root.dataset.flip = ""; // styles.css: the page as one picture, without its usual movement
+    const change = document.startViewTransition(apply);
+    change.ready.then(() => root.animate({ clipPath: [0, corner].map((r) => `circle(${r}px at ${x}px ${y}px)`) },
+      { duration: 650, easing: "cubic-bezier(.45, 0, .2, 1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+    await change.finished.catch(() => {});
+    delete root.dataset.flip;
+  };
+  return h("button", { type: "button", id: "mode", class: `${style} grid size-11 shrink-0 place-items-center px-0`, "aria-label": "Switch between light and dark", onclick: flip },
+    svg("svg", { viewBox: "0 0 24 24", class: "size-6", "aria-hidden": "true" },
+      // The moon is a disc with a bite out of it. By day the bite is outside the disc.
+      svg("mask", { id: "bite" }, svg("path", { d: "M0 0H24V24H0Z", fill: "#fff" }), svg("circle", { cx: 17, cy: 8, r: 7, class: "mode-bite" })),
+      svg("circle", { cx: 12, cy: 12, r: 6, fill: "currentColor", mask: "url(#bite)", class: "mode-disc" }),
+      svg("path", { d: "M12 1V3M12 21V23M1 12H3M21 12H23M4.2 4.2 5.6 5.6M18.4 18.4 19.8 19.8M4.2 19.8 5.6 18.4M18.4 5.6 19.8 4.2", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", class: "mode-rays" })));
+}
+
+const missing = new Set(); // sample photos that are not on the server, so that they are asked for only once
+const loaded = new Set(); // photos that this page has already shown, so that they do not shimmer again
+
+/** The photo of a dish or category, or null. Samples are marked, the owner's own photos are not. */
+export function picture(image, style, onmissing) {
+  if (!image || missing.has(image)) return null;
+  const own = image.startsWith("u-");
+  return h("span", { class: "contents" },
+    h("img", {
+      src: own ? `/api/pictures/${image.slice(2)}` : `/food/${encodeURIComponent(image)}.jpg`, alt: "", loading: "lazy", class: `${style} ${loaded.has(image) ? "" : "bone"}`,
+      onload: ({ currentTarget }) => { loaded.add(image); currentTarget.classList.remove("bone"); },
+      onerror: ({ currentTarget }) => { missing.add(image); currentTarget.parentElement.remove(); onmissing?.(); },
+    }), !own && h("span", { class: "block text-[11px]" }, "Sample image"));
 }
 
 export function toast(message) {

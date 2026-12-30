@@ -1,25 +1,12 @@
 @import "tailwindcss";
 
-/* Used until /theme.css loads. :where() lets that file always win. */
-:where(:root) {
-  /* Heritage Luxury, see color-palette.md. */
-  --page: #f7f4ed; --bg: #ffffff; --ink: #26352e; --line: #ded6c7;
-  --brand: #244b3c; --on-brand: #f7f4ed;
-  --secondary: #71836a; --highlight: #e9ddc9; --panel: #172c24;
-  --accent: #c68b52; --on-accent: #172c24;
-  --danger: #c45c50;
-  /* Warm Gray and Refined Red are too pale for text on ivory (under 4.5:1), so text uses a darker mix. */
-  --muted: color-mix(in srgb, #827f75 70%, var(--ink));
-  --danger-text: color-mix(in srgb, var(--danger) 75%, var(--ink));
-  --ok: #244b3c; --radius: 12px;
-  --font: "Anek Latin", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --display: "Rozha One", Georgia, serif;
-}
-
+/* The colours are in public/theme.css, for the app, the games and the review page together. */
 :root {
   /* The jali: carved lattice of eight-pointed stars, as in the screens of Indian palaces. Used as a mask, so it takes any colour. */
   --jali: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cpath d='M64 32L54.6 41.4V54.6H41.4L32 64L22.6 54.6H9.4V41.4L0 32L9.4 22.6V9.4H22.6L32 0L41.4 9.4H54.6V22.6Z' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E");
+  --jali-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M64 32L54.6 41.4V54.6H41.4L32 64L22.6 54.6H9.4V41.4L0 32L9.4 22.6V9.4H22.6L32 0L41.4 9.4H54.6V22.6Z'/%3E%3C/svg%3E"); /* one star of it, filled */
   --ease: cubic-bezier(0.22, 1, 0.36, 1); /* one feel for everything that moves */
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* goes a little too far, then settles */
 }
 
 @theme inline {
@@ -36,6 +23,14 @@
   --color-secondary: var(--secondary);
   --color-highlight: var(--highlight);
   --color-panel: var(--panel);
+  --color-on-panel: var(--on-panel);
+  --color-brand-hover: var(--brand-hover);
+  --color-queued: var(--status-queued);
+  --color-cooking: var(--status-cooking);
+  --color-delayed: var(--status-delayed);
+  --color-ready: var(--status-ready);
+  --color-on-status: var(--on-status);
+  --color-on-delayed: var(--on-delayed);
   --color-danger: var(--danger);
   --color-danger-text: var(--danger-text);
   --radius-card: var(--radius);
@@ -44,26 +39,35 @@
 }
 
 @layer base {
-  html { scroll-padding-top: 8.5rem; }
+  html { scroll-padding-top: 8.5rem; overscroll-behavior-y: none; } /* elastic.js does it, the same everywhere */
   body { @apply bg-page text-ink font-sans; -webkit-tap-highlight-color: transparent; }
-  body.dark-panel { @apply bg-panel text-page; }
   button, summary, label:has(input) { @apply cursor-pointer; }
   button:disabled { @apply cursor-not-allowed; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
   button, a, label:has(input) { touch-action: manipulation; } 
 }
 
 @layer components {
-  .btn, .btn-main { @apply min-h-11 rounded-card border border-secondary bg-bg px-4 font-semibold text-ink hover:bg-page disabled:opacity-50; transition: transform 0.35s var(--ease), background-color 0.2s; }
+  .btn, .btn-main { @apply min-h-11 rounded-full border border-secondary bg-bg px-4 font-semibold text-ink hover:bg-highlight disabled:opacity-50; transition: transform 0.35s var(--ease), background-color 0.2s; }
   .btn:not(:disabled):active, .btn-main:not(:disabled):active { transform: scale(0.97); transition-duration: 0.08s; }
-  .btn-main { @apply border-brand bg-brand text-on-brand hover:bg-panel; }
+  .btn-main { @apply border-brand bg-brand text-on-brand hover:bg-brand-hover; }
   .card { @apply rounded-card border border-line bg-bg; }
   .title { @apply font-display text-3xl leading-tight font-normal text-balance; }
 
-  /* A row of buttons where one is chosen. */
-  .switch { @apply inline-flex flex-wrap gap-1 rounded-card border border-line bg-highlight p-1; }
-  .switch button { @apply min-h-11 grow rounded-[calc(var(--radius)-4px)] px-3 font-semibold; transition: background-color 0.25s, color 0.25s; }
-  .switch [aria-pressed="true"] { @apply bg-brand text-on-brand; }
+  /* A row where one thing is chosen. bubble.js puts the bubble behind it and stretches it to the next one. */
+  .bubbles { @apply relative; }
+  .bubble { @apply pointer-events-none absolute top-0 left-0 bg-brand; }
+  .bubbles > :not(.bubble) { @apply relative min-h-11 rounded-full px-4 font-semibold whitespace-nowrap; transition: color 0.3s, background-color 0.2s; }
+  .bubbles > [aria-pressed="true"], .bubbles > [aria-current] { @apply text-on-brand; }
+  .switch { @apply inline-flex max-w-full flex-wrap gap-1 rounded-[1.75rem] border border-line bg-bg p-1; }
+  .switch button { @apply grow; }
+  .switch-line { @apply flex-nowrap overflow-x-auto; scrollbar-width: none; }
+  .mode-bite { transform: translate(9px, -9px); transition: transform 0.5s var(--spring); }
+  .mode-disc { transform-origin: center; transition: transform 0.5s var(--spring); }
+  .mode-rays { transform-origin: center; transition: transform 0.5s var(--spring), opacity 0.2s; }
+  .dark .mode-bite { transform: none; }
+  .dark .mode-disc { transform: scale(1.5); }
+  .dark .mode-rays { opacity: 0; transform: rotate(60deg) scale(0.5); }
   .field { @apply min-h-12 w-full rounded-card border border-muted bg-bg px-3 text-base; }
   .sheet { @apply fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl bg-bg p-5 text-ink [--from:100%] sm:bottom-auto sm:top-[8vh] sm:max-h-[84vh] sm:rounded-2xl sm:[--from:2rem]; }
 
@@ -73,18 +77,58 @@
   .jali-top { mask: var(--jali) center top / 4rem, linear-gradient(transparent 3.5rem, #000 8rem, transparent 62%); mask-composite: intersect; }
 
   /* Top of the menu: two carved doors that open as the guest scrolls into the menu. */
-  .hero { @apply relative -mx-4 -mt-4 mb-5 grid h-64 place-items-center overflow-hidden bg-brand px-8 text-center text-on-brand; }
-  .hero-door { @apply w-1/2 opacity-80; }
+  .hero { @apply relative -mx-4 -mt-4 mb-5 grid h-64 place-items-center overflow-hidden bg-highlight px-8 text-center max-[22rem]:px-0; }
+  .hero-door { @apply w-1/2 opacity-60; }
   .hero-door:first-child { @apply right-auto left-0 border-r border-accent; mask-position: right center; }
   .hero-door:nth-child(2) { @apply right-0 left-auto; mask-position: left center; }
-  .hero-name { @apply relative grid gap-3 rounded-card bg-brand px-6 py-5; box-shadow: 0 0 1.25rem 0.75rem var(--brand); }
+  .hero-name { @apply relative grid gap-3 rounded-card bg-highlight px-6 py-5; box-shadow: 0 0 1.25rem 0.75rem var(--highlight); }
 
   /* Menu sections: stays under the header and follows along. */
-  .rail-nav { @apply sticky top-[4.25rem] z-[9] -mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-line bg-page/95 px-3 backdrop-blur-sm; scrollbar-width: none; }
-  .rail-nav a { @apply relative min-h-12 shrink-0 px-3 py-3 font-semibold whitespace-nowrap text-muted; transition: color 0.3s; }
-  .rail-nav a::after { content: ""; @apply absolute inset-x-3 bottom-0 h-0.5 origin-left bg-accent; transform: scaleX(0); transition: transform 0.45s var(--ease); }
-  .rail-nav a[aria-current] { @apply text-ink; }
-  .rail-nav a[aria-current]::after { transform: none; }
+  .rail { @apply sticky top-[4.25rem] z-[9] -mx-4 mb-5 min-h-15 overflow-x-clip border-b border-line bg-page/95 backdrop-blur-sm; }
+  .rail-nav { @apply ml-15 flex gap-1 overflow-x-auto py-2 pr-3; scrollbar-width: none; transition: opacity 0.25s, transform 0.5s var(--ease); }
+  .rail-nav a { @apply grid shrink-0 place-items-center; }
+
+  /* The search button at the start of that row. It grows over the names of the sections, which slide away. */
+  .search { @apply absolute top-2 left-3 z-1 flex h-11 w-11 items-center overflow-hidden rounded-full border border-secondary bg-bg; transition: width 0.55s var(--spring), border-color 0.3s; }
+  .search[data-open] { @apply border-brand; width: calc(100% - 1.5rem); }
+  .search button { @apply grid h-full w-[2.625rem] shrink-0 place-items-center rounded-full; }
+  .search button:hover { @apply bg-highlight; }
+  .search input { @apply h-full min-w-0 grow bg-transparent px-1 text-base outline-none [&::-webkit-search-cancel-button]:hidden; }
+  .search output { @apply shrink-0 px-2 text-sm font-semibold text-muted tabular-nums; }
+  .search:not([data-open]) > :not(:first-child) { visibility: hidden; }
+  .search[data-open] + .rail-nav { @apply pointer-events-none opacity-0; transform: translateX(3rem); visibility: hidden; transition: opacity 0.25s, transform 0.5s var(--ease), visibility 0s 0.25s; }
+  .rail:has([data-open]) ~ .browse { @apply hidden; }
+  .rail:has([data-open]) ~ #results { min-height: 100dvh; } /* so that a short list does not make the page jump */
+
+  /* Grey blocks in the shape of what is still loading. They wait a moment, so that a fast answer shows none. */
+  .bones { animation: appear 0.3s 0.15s both; }
+  .bone { @apply block rounded-card; background: linear-gradient(100deg, var(--line) 35%, var(--highlight) 50%, var(--line) 65%) 0 / 300% 100%; animation: shimmer 1.6s linear infinite; }
+
+  /* A dish on the menu. Under a mouse the row swells like a bubble, the photo leans in and the plus says what it does. */
+  .dish { @apply relative isolate flex w-full items-start justify-between gap-4 py-5 text-left; }
+  .dish::before { content: ""; @apply absolute inset-x-[-0.75rem] inset-y-1.5 -z-10 rounded-3xl bg-highlight opacity-0; transform: scale(0.94, 0.7); transition: transform 0.45s var(--spring), opacity 0.2s; }
+  .dish-words { transition: transform 0.45s var(--spring); }
+  .dish-photo { @apply relative w-28 shrink-0 text-center text-[11px] text-muted; }
+  .dish-photo img { @apply h-24 w-28 rounded-card object-cover; transition: transform 0.55s var(--spring); }
+  .dish-add { @apply relative -my-1 block h-9 w-9 shrink-0 self-center rounded-full bg-brand font-bold text-on-brand; }
+  .dish-add::before, .dish-add::after { content: ""; @apply absolute top-1/2 right-[1.125rem] h-[2.5px] w-3.5 rounded bg-current; translate: 50% -50%; }
+  .dish-add::after { rotate: 90deg; transition: rotate 0.5s var(--spring); }
+  .dish-add span { @apply hidden; }
+  .dish-photo .dish-add { @apply absolute top-14 right-1 m-0; }
+  .dish:active:not(:disabled)::before, .dish:focus-visible::before { @apply opacity-100; transform: none; }
+  @media (hover: hover) {
+    .dish:hover:not(:disabled)::before { @apply opacity-100; transform: none; }
+    .dish:hover:not(:disabled) .dish-words { transform: translateX(0.35rem); }
+    .dish:hover:not(:disabled) .dish-photo img { transform: scale(1.07) rotate(-1.5deg); }
+    .dish:hover:not(:disabled) .dish-add::after { rotate: 270deg; }
+    .bubbles > :not(.bubble, [aria-pressed="true"], [aria-current]):hover { @apply bg-highlight; }
+  }
+  @media (hover: hover) and (width >= 40rem) { /* there is room for the word */
+    .dish-add { width: 6rem; clip-path: inset(0 0 0 3.75rem round 99px); transition: clip-path 0.4s var(--spring); }
+    .dish-add span { @apply absolute inset-y-0 left-0 grid w-16 place-items-center pl-2; opacity: 0; transition: opacity 0.2s; }
+    .dish:hover:not(:disabled) .dish-add { clip-path: inset(0 0 0 0 round 99px); }
+    .dish:hover:not(:disabled) .dish-add span { opacity: 1; }
+  }
 
   /* The paper kitchen ticket: the same object for the customer, the kitchen and the bill. */
   .ticket { @apply relative mb-6 bg-bg p-4 text-ink; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.2)); }
@@ -95,46 +139,56 @@
       linear-gradient(to bottom left, var(--bg) 50%, transparent 51%) 0 0 / 14px 7px;
   }
 
-  /* Kitchen: a steel ticket rail, and dockets whose top edge shows how long the guest has waited. */
-  .rail {
-    @apply relative z-10 flex justify-between rounded-lg px-4 py-2 text-xl font-extrabold text-panel;
-    background: linear-gradient(#eef0ea, #b9c1b6 45%, #929d90 55%, #c5ccc1);
-    box-shadow: 0 6px 10px -4px rgb(0 0 0 / 0.55);
-  }
-  .docket { @apply -mt-1 scroll-mt-40 p-0 px-4 pb-4; }
-  .docket-head { @apply -mx-4 grid gap-1 bg-highlight px-4 pt-5 pb-3; }
-  .docket[data-age="slow"] .docket-head { @apply bg-accent text-on-accent; }
-  .docket[data-age="late"] .docket-head { @apply bg-danger-text text-bg; }
+  /* Kitchen. A status has one colour everywhere: here, on the guest's phone and on the owner's floor plan. */
+  .docket { @apply scroll-mt-24 overflow-hidden rounded-card border border-line bg-bg; }
+  .docket-head { @apply flex items-center justify-between gap-3 bg-(--tone) px-4 py-2.5 text-on-status; }
+  .docket[data-age="late"] .docket-head { @apply bg-delayed text-on-delayed; }
   .drop { animation: drop 0.6s var(--ease); }
   /* An order that nobody has answered, or that takes too long. */
-  .docket[data-alert]::before { content: ""; @apply pointer-events-none absolute inset-0 border-4 border-danger; animation: alarm 1.1s ease-in-out infinite alternate; }
-  .alert-bar { @apply sticky top-2 z-20 flex flex-wrap gap-x-10 gap-y-2 rounded-card bg-danger-text px-4 py-3 text-bg shadow-lg; }
+  .docket[data-alert] { @apply border-delayed; animation: alarm 1.1s ease-in-out infinite alternate; }
+  /* A dish that the cook has ticked off. */
+  .dish-line { @apply grid w-full grid-cols-[2.75rem_1fr_1.75rem] items-baseline gap-x-2 px-4 py-3 text-left hover:bg-highlight; }
+  .dish-line[aria-pressed="true"] { @apply opacity-45; }
+  .dish-line[aria-pressed="true"] .dish-name { @apply line-through; }
+  .dish-line::after { content: ""; @apply size-6 self-center rounded-full border-2 border-secondary; }
+  .dish-line[aria-pressed="true"]::after { border: 0; background: var(--status-ready); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0a12 12 0 1 1 0 24 12 12 0 0 1 0-24ZM17 6.5 10 14 6.8 10.9 4.8 13l5.3 5.2L19.2 8.6Z'/%3E%3C/svg%3E"); }
 
-  .veg, .nonveg { @apply inline-grid size-4 shrink-0 place-items-center border-2; color: #1e7d4f; border-color: currentColor; }
-  .nonveg { color: #8a3b12; }
+  /* A small word for a status. The text is a darker mix, because the pure colours are too pale for small letters. */
+  .status { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-bold; background: color-mix(in srgb, var(--tone) 16%, var(--bg)); color: color-mix(in srgb, var(--tone) 55%, var(--ink)); }
+  .status::before { content: ""; @apply size-2 rounded-full; background: var(--tone); }
+  .tone-new, .tone-waiting { --tone: var(--status-queued); }
+  .tone-cooking { --tone: var(--status-cooking); }
+  .tone-ready { --tone: var(--status-ready); }
+  .tone-served { --tone: var(--muted); }
+  .tone-cancelled { --tone: var(--status-delayed); }
+
+  .veg, .nonveg { @apply inline-grid size-4 shrink-0 place-items-center border-2; color: var(--veg); border-color: currentColor; }
+  .nonveg { color: var(--nonveg); }
   .veg::after, .nonveg::after { content: ""; @apply size-2 rounded-full bg-current; }
   .nonveg::after { @apply rounded-none; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 
   /* Offers on the guest's phone: tall cards, one swipe each, the next one peeking in. */
-  .offer-screen { @apply fixed inset-0 m-0 [--from:0] h-dvh max-h-none w-screen max-w-none flex-col bg-panel px-0 pt-5 text-page open:flex [&>div:first-child]:px-5; }
+  .offer-screen { @apply fixed inset-0 m-0 [--from:0] h-dvh max-h-none w-screen max-w-none flex-col bg-panel px-0 pt-5 text-on-panel open:flex [&>div:first-child]:px-5; }
   .offer-track { @apply flex min-h-0 snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-[7vw] sm:px-[calc(50vw-11rem)]; scrollbar-width: none; }
   .offer-card { @apply relative isolate flex w-full max-w-88 shrink-0 snap-center flex-col gap-4 overflow-y-auto rounded-2xl p-6 wrap-anywhere; }
   .offer-number { @apply grid gap-3 text-[7rem] leading-[0.8] font-black tracking-[-0.04em] whitespace-nowrap tabular-nums; }
   .offer-number span { @apply text-6xl tracking-normal; }
   .offer-title { @apply font-display text-5xl leading-none text-balance; }
 
-  /* Loyalty card: forest lacquer with copper inlay. It leans toward the finger, and turns over to show its code. */
-  .loyalty { @apply mx-auto w-full max-w-104 text-page; perspective: 60rem; --x: 0; --y: 0; }
+  /* Loyalty card, in the owner's colours (--ground, --foil and --card-ink come from card.js). It leans toward the finger, and turns over to show its code. */
+  .loyalty { @apply mx-auto w-full max-w-104; color: var(--card-ink); perspective: 60rem; --x: 0; --y: 0; }
   .loyalty-body { @apply relative aspect-[1.586]; transform-style: preserve-3d; transform: rotateX(calc(var(--y) * -7deg)) rotateY(calc(var(--x) * 9deg)); transition: transform 0.7s var(--ease); }
   .loyalty[data-turned] .loyalty-body { transform: rotateY(180deg); }
-  .loyalty-side { @apply absolute inset-0 overflow-hidden rounded-2xl bg-panel; backface-visibility: hidden; box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 0 5px var(--panel), inset 0 0 0 5.5px color-mix(in srgb, var(--accent) 45%, transparent), 0 1.25rem 2rem -1rem rgb(0 0 0 / 0.55); }
+  .loyalty-side { @apply absolute inset-0 overflow-hidden rounded-2xl; background: var(--ground); backface-visibility: hidden; box-shadow: inset 0 0 0 1px var(--foil), inset 0 0 0 5px var(--ground), inset 0 0 0 5.5px color-mix(in srgb, var(--foil) 45%, transparent), 0 1.25rem 2rem -1rem rgb(0 0 0 / 0.55); }
   .loyalty-back { transform: rotateY(180deg); }
   .loyalty-stamps { @apply absolute inset-0 size-full; }
   .loyalty-lattice { mask: linear-gradient(transparent 22%, #000 38%, #000 62%, transparent 78%); }
   /* Light on the copper: passes once when the card opens, then follows the finger. */
   .loyalty-shine { @apply pointer-events-none absolute -inset-1/2; background: linear-gradient(115deg, transparent 42%, rgb(255 236 210 / 0.28) 50%, transparent 58%); transform: translateX(calc(var(--x) * 45% + 45%)); transition: transform 0.7s var(--ease); animation: shine 1.6s 0.25s var(--ease) backwards; }
+  .stamp-slot { fill: color-mix(in srgb, var(--ground) 86%, var(--card-ink)); }
+  .loyalty-rainbow .loyalty-side { animation: hues 4s linear infinite; } /* an easter egg */
   .stamp-new { transform-box: fill-box; transform-origin: center; animation: press 0.9s 0.5s var(--ease) backwards; }
-  .card-line { @apply mb-6 flex w-full items-center justify-between gap-4 rounded-card bg-panel px-4 py-3 text-page; box-shadow: inset 0 0 0 1px var(--accent); transition: transform 0.35s var(--ease); }
+  .card-line { @apply mb-6 flex w-full items-center justify-between gap-4 rounded-card px-4 py-3; background: var(--ground); color: var(--card-ink); box-shadow: inset 0 0 0 1px var(--foil); transition: transform 0.35s var(--ease); }
   .card-line:active { transform: scale(0.98); }
 
   .arrive { animation: arrive 0.6s var(--ease); }
@@ -155,14 +209,16 @@
   50% { transform: none; }
   100% { transform: translateY(2rem) rotate(-3deg); }
 }
-@keyframes alarm { from { opacity: 0.25; } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes alarm { to { box-shadow: 0 0 0 4px var(--status-delayed); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(1rem); } }
 @keyframes bump { 40% { transform: scale(1.035); } }
 @keyframes fill { from { transform: scaleX(0); } }
 @keyframes shine { from { transform: translateX(-60%); } }
+@keyframes hues { to { filter: hue-rotate(1turn); } }
 @keyframes press { from { opacity: 0; transform: scale(2.2) rotate(-45deg); } 45% { opacity: 1; } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-@keyframes drop { from { transform: translateY(-2.5rem); clip-path: inset(2.5rem 0 -1rem); } }
+@keyframes drop { from { transform: translateY(-1.5rem) scale(0.96); opacity: 0; } }
 
 /* Scroll-linked motion. It follows the finger and never takes over the scrolling. */
 @media (prefers-reduced-motion: no-preference) {
@@ -205,9 +261,11 @@ dialog[open]::backdrop { opacity: 1; }
 ::view-transition-old(root) { animation: 0.12s linear both leave; }
 ::view-transition-new(root) { animation: 0.45s var(--ease) both arrive; }
 @keyframes leave { to { opacity: 0; } }
+/* Light or dark: the new page spreads from its button as a circle (lib.js), and nothing else moves. */
+[data-flip] * { view-transition-name: none !important; }
+[data-flip]::view-transition-old(root), [data-flip]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .top-bar { view-transition-name: top-bar; }
 .bottom-bar { view-transition-name: bottom-bar; }
-.tab-mark { view-transition-name: tab-mark; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

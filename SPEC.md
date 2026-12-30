@@ -24,7 +24,14 @@ A restaurant photographs its paper menu and gets a working table-ordering websit
 15. GST on the bill, set by the owner
 16. Order limits, a double check for big orders, and cancelling an order in the kitchen
 17. Kitchen alerts for orders without an answer and orders that take too long
-18. Loyalty card with a stamp for each paid visit, also for Apple Wallet
+18. Loyalty card with a stamp for each paid visit, also for Apple Wallet. The owner designs it
+19. A split bill that everybody pays on their own phone
+20. A paid table opens again by itself after 2 minutes, with a countdown for the next guests
+21. The page comes back where it was when it was closed by accident
+22. Categories, dishes and photos that the owner adds by hand
+23. Light and dark mode
+24. A few easter eggs
+25. Search in the menu
 
 Not today: email receipts, AI food suggestions, real payments, online two-player games, profit (needs dish costs).
 https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
@@ -59,23 +66,22 @@ Person B never edits `backend/` or `web/src/`. Everything in `web/public/` is co
 - `review.html` calls `GET /api/me` for `restaurant` and `review_url`.
 - Tic-tac-toe, snake and reaction time never call the server.
 
-`web/public/theme.css` starts with:
-```css
-:root {
-  --page: #F7F4ED; --bg: #FFFFFF; --ink: #26352E; --muted: #666960; --line: #DED6C7;
-  --brand: #244B3C; --on-brand: #F7F4ED;
-  --secondary: #71836A; --highlight: #E9DDC9; --panel: #172C24;
-  --accent: #C68B52; --on-accent: #172C24;
-  --danger: #C45C50; --danger-text: #9C5248;
-  --ok: #244B3C; --radius: 12px;
-  --font: "Anek Latin", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --display: "Rozha One", Georgia, serif;
-}
-```
+All colours are tokens in `web/public/theme.css`, the Warm Bistro palette in light and dark. Another palette means changing the two blocks at the top of that file.
+
+- `/mode.js` puts the class `dark` on `<html>` before anything is drawn: the choice on this device (`rb_mode`), or the page's own (`data-mode`, dark for the kitchen), or the device's.
+- Customer pages have a terracotta accent, staff pages a teal one (`data-panel="staff"`).
+- The status colours are only for the progress of an order, the same on the guest's phone, the kitchen screen and the floor plan. Text on them is dark, because white is hard to read on the amber and the green.
+- The games keep their own red, black and gold (the class `arcade`), in both modes.
 
 The fonts are in `web/public/fonts` (open licence). Rozha One is for large titles only. Motion uses the browser's own view transitions and scroll timelines, never takes over scrolling, and stops with "reduce motion".
 
-The colours are Heritage Luxury from `color-palette.md`. `--page` is the page background and `--bg` is for cards. `--muted` and `--danger-text` are darker than Warm Gray and Refined Red, because small text in those two is hard to read on ivory. The app has the same values built in, and `theme.css` wins if it exists.
+Rows of tabs, filters and choices have the class `bubbles` (`web/src/bubble.js`): a bubble stretches from the old choice to the new one. The row needs an `id`, and marks the choice with `aria-pressed` or `aria-current`.
+
+- The light and dark button is always in the top right corner. The new colours spread from it as a circle.
+- Until the first answer of the server a page shows grey blocks in its own shape (`.bone`, in `web/src/pages/`). So do photos and the owner's tabs. They wait 0.15 seconds, so a fast answer shows none.
+- `web/src/elastic.js`: pulled past its end, a page or sheet stretches and springs back. The browser's own effect is off, and with it "pull down to reload", because the pages keep themselves up to date.
+- The search button on the menu grows into a text box. It looks through names, categories and descriptions of the whole menu and ignores the filters.
+- With "reduce motion" there is no stretching, spreading or shimmer.
 
 ## Review page rules
 - Shown to every customer after payment, whatever their experience was.
@@ -93,16 +99,18 @@ The colours are Heritage Luxury from `color-palette.md`. `--page` is the page ba
 ## Rules
 - Money is always whole paise (integer). Show it with `Intl.NumberFormat('en-IN', {style:'currency', currency:'INR'})`. Menu prices include tax.
 - Order status moves only in this order: `new` -> `cooking` -> `ready` -> `served`
-- Staff open a table before anyone can join. Opening creates a new session.
+- Staff open a table before anyone can join. Opening creates a new session. After that it opens again by itself, 2 minutes after its bill is paid, until staff close it. Staff can also open it at once or keep it closed.
 - The page joins by itself: right after the scan, or with the location at the first order when the location check is on. Guests are "Guest 1", "Guest 2" until they type a name in the cart, which is optional.
 - Orders go straight to the kitchen.
 - The server works out every price from the database, including extras. It never trusts a price from the browser.
 - The server picks the wheel result. Prizes: 0, 5 or 10 percent off.
 - One spin per device. For each dish only the biggest single discount counts, the table's best spin, a loyalty reward or one offer. They never add up.
 - Payment is allowed only when every order in the session is `served` or `cancelled`.
-- The first payment fixes the number of shares, the discounts and the GST. After that, no new orders and no new spins.
+- The number of shares is the same on every phone of the table, and any phone can change it until the first payment. That payment fixes the shares, the discounts and the GST. After that, no new orders and no new spins.
+- "Let the others pay on their phones" shows a QR code (`/order/?t=3&pay=1`) that opens the payment of that phone's own share. A phone can also pay the shares of others.
 - Any paise left over from the split go to the first shares, one each. The shares must add up exactly to the total.
 - When all shares are paid, the session and the table close. Old links can still show the paid bill but cannot order.
+- The phone keeps its table and tab for 6 hours (`rb_here`), so `/order/` without a table opens the same place again. Staff stay logged in on their device for 16 hours or until they press Lock.
 - The payment screen must show the words "Demo payment, no money moves".
 
 ## Offers and prices
@@ -118,18 +126,28 @@ The colours are Heritage Luxury from `color-palette.md`. `--page` is the page ba
 - The bill shows CGST and SGST, half each, rounded to the nearest paisa.
 
 ## Order limits, big orders and cancelling
-- The owner sets three numbers: portions per order (30), orders per table in 10 minutes (5), and portions that make a big order (15).
+- The owner sets four numbers: portions per order (30), portions per table in 10 minutes (60), orders per table in 10 minutes (5), and portions that make a big order (15).
 - A big order needs `"confirmed":true` from the guest, then has the status `waiting` until staff accept it (`cooking`) or reject it. Cancelled orders do not count toward the limit of 10 minutes.
 - Staff can cancel an order with a reason until it is served. Its portions go back in stock, it leaves the bill and revenue, and every phone at the table shows an alert once.
 
 ## Loyalty card
 - One stamp per card for each visit, for a guest who pays a share. One payment stamps one card. Somebody who starts a card after paying still gets the stamp of that visit.
-- 8 stamps are a full card. The number is fixed, because the Wallet pictures are drawn for 0 to 8.
-- A full card takes the owner's percent (20 at first) off one bill. The guest taps for it before the first payment. One reward per visit. It costs 8 stamps.
+- The owner chooses the name, two colours, the stamp (star, heart or cup) and how many stamps are a full card (4, 6, 8 or 10; 8 at first).
+- The Wallet pictures are drawn for the first design only. With another design the Wallet card has the owner's colours and the number of stamps, without the pictures.
+- A full card takes the owner's percent (20 at first) off one bill. The guest taps for it before the first payment. One reward per visit. It costs a full card of stamps.
 - A card has a random id and no phone number or email. Whoever has the id can use the card, so the pages tell the guest to keep the code private.
 - The card is never shown next to the review button.
 - Apple Wallet needs a certificate from Apple (`backend/pass_certs/README.md`). Without it the button is hidden. A saved card does not update by itself: the guest saves it again after a visit.
 - The pictures are in `backend/pass_pictures`, made by `node draw-pass.mjs` in `web/`.
+
+## Kitchen screen
+- Three columns: New, Cooking, Ready. One button moves a ticket on, and "Undo" takes the last move back for 8 seconds. A phone shows one column at a time.
+- A big order waits in New with a line that says so.
+- Tapping a dish ticks it off. Ticks stay on that tablet. "Still to cook" adds up what is not ticked, all tables together.
+- "Sold out?" lists the dishes, to mark one as sold out or to bring it back with 20 portions.
+
+## Easter eggs
+They never change a price, a prize or an order: seven quick taps on the restaurant's name, "please" or "thank you" in a note to the kitchen, six quick turns of the loyalty card, five taps on the middle of the wheel.
 
 ## Kitchen alerts
 - An order that is `new` or `waiting` for 3 minutes has no answer yet. An order that is not served within the owner's time (Settings, 20 minutes at first) is late. Both count from when the guest sent it.
@@ -174,6 +192,12 @@ Each dish has an `options` list, stored as JSON text:
 - Menu scan fills `options` only with choices printed on the menu, such as Half and Full. The smallest price is the dish price. It never invents extras.
 - The owner panel has one button that adds the Mild, Medium, Hot group to a dish.
 
+## Menu by hand
+- "Add a dish" and "Add a category" on the Menu tab. A new name in the category box of a dish makes that category too.
+- A category has a name and may have a photo, shown above its dishes. Guests do not see an empty one. It can be deleted only when no dish uses it.
+- Photos are shrunk to 1000 px on the owner's device, then kept in the database. Their names start with `u-`; the other names are the sample pictures.
+- "Add many dish photos" takes many files at once, in the draft and on the menu. Each photo goes to the dish with the name of its file (`web/src/photo-match.js`, tested by `npm test` in `web/`). A small typo or a missing word is accepted when only one dish fits, and the owner is told to check it. Photos that fit no dish or several are listed and not added.
+
 ## Menu scan
 - Groq (`GROQ_MODEL`) reads the photo. Gemini (`GEMINI_MODEL`) is asked only if Groq fails. Each is asked once per scan.
 - To limit the cost: staff only, one scan at a time, 10 scans in 24 hours, photos shrunk to 1600 px, answers of 4000 tokens at most (about 45 dishes; scan a longer menu in parts).
@@ -212,11 +236,18 @@ CREATE TABLE settings (
   big_portions INTEGER NOT NULL DEFAULT 15,
   turnaround_min INTEGER NOT NULL DEFAULT 20,
   loyalty_on INTEGER NOT NULL DEFAULT 1,
-  loyalty_percent INTEGER NOT NULL DEFAULT 20
+  loyalty_percent INTEGER NOT NULL DEFAULT 20,
+  max_table_portions INTEGER NOT NULL DEFAULT 60,
+  loyalty_needed INTEGER NOT NULL DEFAULT 8,
+  loyalty_title TEXT NOT NULL DEFAULT 'Loyalty card',
+  loyalty_ground TEXT NOT NULL DEFAULT '#134e4a',
+  loyalty_foil TEXT NOT NULL DEFAULT '#fb923c',
+  loyalty_shape TEXT NOT NULL DEFAULT 'star'
 );
 CREATE TABLE tables (
   id INTEGER PRIMARY KEY,
-  label TEXT NOT NULL
+  label TEXT NOT NULL,
+  reopen_at TEXT -- set when the bill is paid
 );
 CREATE TABLE floor (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -241,7 +272,8 @@ CREATE TABLE sessions (
   split_n INTEGER,
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   closed_at TEXT,
-  terms TEXT -- discounts and GST as JSON, fixed by the first payment
+  terms TEXT, -- discounts and GST as JSON, fixed by the first payment
+  people INTEGER -- how many share the bill, until the first payment
 );
 CREATE UNIQUE INDEX one_open_session ON sessions(table_id) WHERE closed_at IS NULL;
 CREATE TABLE guests (
@@ -334,7 +366,18 @@ CREATE TABLE stamps (
 CREATE TABLE rewards (
   session_id INTEGER PRIMARY KEY REFERENCES sessions(id),
   card_id TEXT NOT NULL REFERENCES cards(id),
-  percent INTEGER NOT NULL
+  percent INTEGER NOT NULL,
+  stamps INTEGER NOT NULL DEFAULT 8 -- what it cost
+);
+CREATE TABLE categories (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  image TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE pictures (
+  id TEXT PRIMARY KEY,
+  data BLOB NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE scans (
   id INTEGER PRIMARY KEY,
@@ -351,8 +394,9 @@ Errors always look like `{"error": "message a person can read", "code": "short_c
 ### Before joining
 | Call | Send | Get back |
 |---|---|---|
-| `GET /api/tables/{id}/public` | | `{"restaurant","table","open","wifi":{"name","password"} or null,"location_check":true}` |
-| `GET /api/menu` | | `{"restaurant","items":[Item],"popular":[dish ids],"offers":[Offer],"gst":{"mode","percent"}}` |
+| `GET /api/tables/{id}/public` | | `{"restaurant","table","open","opens_in":seconds or null,"wifi":{"name","password"} or null,"location_check":true}` |
+| `GET /api/menu` | | `{"restaurant","items":[Item],"categories":[Category],"popular":[dish ids],"offers":[Offer],"gst":{"mode","percent"}}` |
+| `GET /api/pictures/{id}` | the id without `u-` | the owner's photo, JPG |
 | `POST /api/tables/{id}/join` | `{"device_id"}`, plus `"name"` to set or change it, plus `"lat","lng","accuracy"` when `location_check` is true | `{"guest_id"}` |
 
 ### Customer
@@ -365,6 +409,7 @@ After joining, send the header `X-Guest: <guest_id>`.
 | `POST /api/call` | | `{"ok":true}` |
 | `POST /api/spin` | | `{"percent":10}` |
 | `GET /api/bill?n=3` | | `Bill` |
+| `POST /api/split` | `{"n":3}`, for every phone of the table | `{"ok":true}` |
 | `POST /api/pay` | `{"n":3,"method":"upi_demo"}`, plus `"amount_paise"` and `"share_no"` to refuse a bill that has changed | `Bill` |
 | `POST /api/card` | `{"card":id or null}`: uses this card for the visit, or starts one | `Card` |
 | `POST /api/card/reward` | | `Card`, and the reward is on the bill |
@@ -379,19 +424,25 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 | `GET /api/kitchen` | | `{"orders":[KitchenOrder],"calls":[{"id","table"}],"turnaround_min","now"}` |
 | `PATCH /api/orders/{id}` | `{"status":"cooking"}`, which accepts a `new` or `waiting` order | `{"ok":true}` |
 | `POST /api/orders/{id}/cancel` | `{"reason":"..."}`, which the guest reads | `{"ok":true}` |
+| `POST /api/orders/{id}/back` | | `{"ok":true}`, one status back, not once the bill is being paid |
 | `POST /api/calls/{id}/done` | | `{"ok":true}` |
 | `GET /api/tables` | | `[{"id","label","open"}]` |
 | `GET /api/visits` | | `[{"table_id","guests":["Asha"],"orders":[an order of Me plus "created_at"],"total_paise","paid_paise"}]`, open tables only |
 | `POST /api/tables/{id}/open` | | `{"ok":true}` |
-| `GET /api/tables/{id}/qr.png` | public, no PIN | PNG image |
+| `POST /api/tables/{id}/close` | | `{"ok":true}`, also stops the countdown. `table_busy` once it has ordered |
+| `GET /api/tables/{id}/qr.png`, with `?pay=1` for the payment | public, no PIN | PNG image |
 | `GET /api/floor` | | `Floor` |
 | `PUT /api/floor` | `Floor`; a new table has `"id":null`, a table that is left out is removed | `Floor` |
 | `POST /api/menu/scan` | the JPG itself as the body (3 MB at most) | `{"items":[Item without id],"offers":[Offer without id]}`, a draft, nothing published |
-| `GET /api/menu/all` | | `{"items":[Item plus "active"]}`, also the dishes guests cannot see |
+| `GET /api/menu/all` | | `{"items":[Item plus "active"],"categories":[Category]}`, also the dishes guests cannot see |
+| `POST /api/menu` | `Item` without `id` | the new dish |
+| `POST /api/categories`, `PUT /api/categories/{id}` | `{"name","image"}` | all categories, or `same_name` |
+| `DELETE /api/categories/{id}` | | all categories, or `category_used` |
+| `POST /api/pictures` | the JPG itself as the body | `{"image":"u-..."}`, for a dish or a category |
 | `POST /api/menu/publish` | `{"items":[...],"offers":[...]}` | `{"count":18}`, replaces the active menu and adds the offers |
 | `GET /api/offers`, `POST /api/offers` | `Offer` without `id` | all offers, or the new one |
 | `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` | `Offer` | `Offer`, or `{"ok":true}` |
-| `PATCH /api/menu/{id}` | any of `price_paise`, `stock`, `active`, `options`, `recommended`, `special`, `special_paise` | `Item` plus `active` |
+| `PATCH /api/menu/{id}` | any of `name`, `description`, `category`, `is_veg`, `image`, `price_paise`, `stock`, `active`, `options`, `recommended`, `special`, `special_paise` | `Item` plus `active` |
 | `GET /api/settings`, `PATCH /api/settings` | settings fields | settings |
 | `GET /api/revenue` | | `Revenue` |
 | `POST /api/reset-demo` | | clears sessions, orders, spins and payments, keeps the menu |
@@ -400,9 +451,10 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 ```json
 {
   "Item": {"id":1,"name":"Paneer Tikka","description":"Grilled paneer with spices","category":"Starters","price_paise":22000,"is_veg":true,"image":"paneer","stock":20,"options":[],"recommended":true,"special":false,"special_paise":null},
+  "Category": {"id":1,"name":"Starters","image":""},
   "Offer": {"id":1,"title":"Drinks deal","detail":"","percent":20,"category":"Drinks","min_paise":0,"active":true},
   "OrderLine": {"menu_item_id":1,"qty":2,"choices":[{"group":"Size","choice":"Full"}],"note":"no onion"},
-  "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"spun":false,"reward_percent":10,"reward_name":"Wheel discount","loyalty_percent":20,"card":null,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","reason":null,"items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
+  "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"number":1,"people":2,"paid":[],"spun":false,"reward_percent":10,"reward_name":"Wheel discount","loyalty_percent":20,"loyalty":{"title":"Loyalty card","needed":8,"ground":"#134e4a","foil":"#fb923c","shape":"star"},"card":null,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","reason":null,"items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
   "Card": {"id":"secret","number":12,"name":"Asha","restaurant":"Restaurant Bundals","stamps":5,"needed":8,"full":false,"percent":20,"wallet":false},
   "Bill": {"items":[{"name":"Paneer Tikka","choices":["Full"],"qty":2,"amount_paise":68000}],"subtotal_paise":68000,"discount_paise":6800,"discounts":[{"name":"Wheel discount","amount_paise":6800}],"gst":{"mode":"off","percent":5,"amount_paise":0},"total_paise":61200,"n":3,"locked":false,"shares":[{"no":1,"amount_paise":20400,"paid":false}],"can_pay":true,"closed":false},
   "KitchenOrder": {"id":5,"table":"Table 3","by":"Asha","status":"new","created_at":"...","items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]},
@@ -418,8 +470,8 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 ## Floor plan
 - The Tables tab shows a floor plan or buttons. The choice is kept on that device.
 - The plan is a drawing in centimetres. `x`, `y` is the middle of a thing and `angle` is a multiple of 45.
-- Tables have 2, 4, 6 or 8 seats, are round, square or long, and have chairs or booth sofas. An open table is dark, says "Open" and has its chairs pulled out.
-- Once a table has ordered, it shows the status that needs attention first: Accept, Ready, New, Cooking, Served. Accept and Ready turn the table copper. Tapping it shows every order with its status, dishes, notes and the bill so far, kept up to date.
+- Tables have 2, 4, 6 or 8 seats, are round, square or long, and have chairs or booth sofas. An open table is filled, says "Open" and has its chairs pulled out.
+- Once a table has ordered, it shows the status that needs attention first: Accept, Ready, New, Cooking, Served. The table has the colour of that status. Tapping it shows every order with its status, dishes, notes and the bill so far, kept up to date.
 - Fixtures: wall, door, window, counter, kitchen, washroom, plant. Doors and windows jump into the closest outer wall.
 - Edits stay on the device until "Save layout". If somebody else saved meanwhile, the save is refused.
 - An open table can be moved and changed but not removed. The number of a removed table is never used again, so an old QR code cannot open another table.
@@ -431,7 +483,7 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 - Allow the join when `distance - min(accuracy, 100) <= radius_m`.
 - If location is refused, unavailable or outside, the phone cannot order. It explains why, and staff can order from their own phone with the same QR.
 - Phones allow location only on an `https` link or `localhost`.
-- Location can be faked and is weak indoors. The staff-opened table is the real protection.
+- Location can be faked and is weak indoors. Since a paid table opens again by itself, somebody with an old link could order from home while the check is off. Switch it on, or close the tables after the last guests.
 
 ## Dish photos
 12 free-to-use photos in `web/public/food/`:
@@ -468,3 +520,5 @@ If late, drop in this order: reaction time, snake, location check, revenue estim
 12. Cancelling an order in the kitchen shows an alert with the reason on the guest's phone
 13. With GST added at 5%, a 100 rupee bill becomes 105 rupees
 14. An order without an answer for 3 minutes rings on the kitchen screen
+15. Two phones split a bill: each pays its own share, and the table counts down from 2 minutes and opens again
+16. Closing the page and opening `/order/` shows the same table and tab

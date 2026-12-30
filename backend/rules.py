@@ -82,6 +82,12 @@ def check_limits(con, settings, session_id, portions, confirmed):
     if recent >= settings["max_orders"]:
         raise ApiError(429, "too_fast", f"This table has sent {recent} orders in 10 minutes. "
                                         "Wait a few minutes, or ask the staff.")
+    ordered = con.execute("SELECT COALESCE(SUM(i.qty), 0) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.session_id = ?"
+                          " AND o.created_at > datetime('now', '-10 minutes') AND o.cancel_reason IS NULL", (session_id,)).fetchone()[0]
+    left = settings["max_table_portions"] - ordered
+    if portions > left:
+        raise ApiError(429, "too_fast", f"This table can order {settings['max_table_portions']} portions in 10 minutes"
+                                        f" and has {max(left, 0)} left. Order fewer, wait a few minutes, or ask the staff.")
     big = portions >= settings["big_portions"]
     if big and not confirmed:
         raise ApiError(409, "confirm_big", f"This order has {portions} portions. Please check it once more.")
@@ -185,7 +191,7 @@ def popular_dishes(con):
 def make_revenue(con):
     bills = [make_bill(con, s) for s in con.execute("SELECT * FROM sessions").fetchall()]
     received = con.execute("SELECT COALESCE(SUM(amount_paise), 0) FROM payments").fetchone()[0]
-    closed = [bill["total_paise"] for bill in bills if bill["closed"]]
+    closed = [bill["total_paise"] for bill in bills if bill["closed"] and bill["items"]]  # not tables that staff closed unused
     by_dish = con.execute("SELECT name, SUM(qty) AS qty, SUM(qty * price_paise) AS amount_paise"
                           " FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.cancel_reason IS NULL"
                           " GROUP BY name ORDER BY amount_paise DESC, name")

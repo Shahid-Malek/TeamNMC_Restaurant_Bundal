@@ -1,20 +1,24 @@
 ---
 import "./styles.css";
-const { title, dark } = Astro.props;
+const { title, panel, mode } = Astro.props; // `mode` is what this page starts in, before somebody chooses
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" data-panel={panel} data-mode={mode}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content={dark ? "#172C24" : "#244B3C"} />
+    <meta name="theme-color" content="#FAF7F2" />
     <title>{title}</title>
+    <script is:inline src="/mode.js"></script>
     <link rel="preload" href="/fonts/anek.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/rozha.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/theme.css" />
   </head>
-  <body class:list={{ "dark-panel": dark }}>
+  <body>
     <slot />
     <noscript>Please turn on JavaScript to use this page.</noscript>
+    <script>
+      import "./elastic.js";
+    </script>
   </body>
 </html>

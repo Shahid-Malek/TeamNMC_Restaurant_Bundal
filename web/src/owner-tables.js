@@ -8,13 +8,12 @@ const LOOKS = { floor: "Floor plan", buttons: "Buttons" };
 
 // What the owner sees for each order status. A table shows the first one here that any of its orders has.
 const STATUSES = {
-  waiting: ["Accept", "Big order, waiting to be accepted", "bg-accent text-on-accent"],
-  ready: ["Ready", "Ready to serve", "bg-accent text-on-accent"],
-  new: ["New", "New, not started", "bg-highlight text-ink"],
-  cooking: ["Cooking", "Cooking", "bg-highlight text-ink"],
-  served: ["Served", "Served", "bg-brand text-on-brand"],
+  waiting: ["Accept", "Big order, waiting to be accepted"],
+  ready: ["Ready", "Ready to serve"],
+  new: ["New", "New, not started"],
+  cooking: ["Cooking", "Cooking"],
+  served: ["Served", "Served"],
 };
-const CANCELLED = ["Cancelled", "Cancelled", "bg-danger-text text-bg"];
 
 const statusOf = (visit) => Object.keys(STATUSES).find((status) => visit?.orders.some((order) => order.status === status));
 
@@ -30,7 +29,7 @@ export function tablesTab({ editing, plan, visits, look }, refresh) {
   shownTable?.update(visitOf(shownTable.table)); // the dialog stays up to date too
   const tables = plan.tables.map((table) => {
     const visit = visitOf(table), status = statusOf(visit);
-    return { ...table, visit, now: STATUSES[status]?.[0], alert: ["waiting", "ready"].includes(status) };
+    return { ...table, visit, now: STATUSES[status]?.[0], tone: status !== "served" && status, alert: ["waiting", "ready"].includes(status) };
   });
   const show = (next) => {
     localStorage.setItem("rb_tables", next);
@@ -76,7 +75,8 @@ function floorView(plan, refresh) {
   return h("div", { class: "grid gap-3" }, box,
     h("p", { class: "flex flex-wrap gap-x-6 gap-y-2 font-semibold" },
       key("border-panel bg-brand", `${open} open`), key("border-secondary bg-bg", `${plan.tables.length - open} closed`),
-      alerts > 0 && key("border-panel bg-accent", `${alerts} to accept or serve`),
+      [["new", "New"], ["cooking", "Cooking"], ["ready", "Ready"]].map(([tone, text]) => key(`tone-${tone} border-panel bg-(--tone)`, text)),
+      alerts > 0 && h("span", {}, `${alerts} to accept or serve`),
       h("span", { class: "font-normal text-muted" }, "Tap a table to see its orders, open it or show its QR code.")));
 }
 
@@ -100,13 +100,13 @@ function buttons(tables, refresh) {
 
 // Orders of one table
 
-const pill = (text, style) => h("span", { class: `rounded-md px-2 py-0.5 font-bold ${style}` }, text);
+const pill = (text, status) => h("span", { class: `status tone-${status}` }, text);
 
 /** For example "2 Cooking" and "1 Served". */
 function statusCounts({ orders }) {
-  return Object.entries(STATUSES).map(([status, [short, , style]]) => {
+  return Object.entries(STATUSES).map(([status, [short]]) => {
     const count = orders.filter((order) => order.status === status).length;
-    return count > 0 && pill(`${count} ${short}`, style);
+    return count > 0 && pill(`${count} ${short}`, status);
   });
 }
 
@@ -120,9 +120,9 @@ function orderList(visit) {
     h("p", { class: "text-muted wrap-anywhere" }, guests.length ? `Guests: ${guests.join(", ")}` : "Open. Nobody has scanned the QR code yet."),
     orders.length > 0
       ? h("ul", { class: "divide-y divide-line border-y border-line" }, [...orders].reverse().map((order) => {
-        const [, text, style] = STATUSES[order.status] ?? CANCELLED;
+        const [, text] = STATUSES[order.status] ?? [, "Cancelled"];
         return h("li", { class: "grid gap-2 py-3" },
-          h("div", { class: "flex flex-wrap items-center justify-between gap-2" }, pill(text, style),
+          h("div", { class: "flex flex-wrap items-center justify-between gap-2" }, pill(text, order.status),
             h("span", { class: "text-muted wrap-anywhere" }, `Order ${order.id}, ${order.by}, ${at(order)}`)),
           order.reason && h("p", { class: "font-semibold text-danger-text wrap-anywhere" }, order.reason),
           h("ul", { class: "grid gap-1" }, order.items.map((item) => h("li", {}, h("p", { class: "text-lg" }, `${item.qty} × ${item.name}`), details(item)))));
@@ -146,14 +146,22 @@ function showTable(table, refresh) {
     dialog.close();
     toast(`${table.label} is open. Guests can scan and order now.`);
   };
+  const close = async () => {
+    await asStaff(`/api/tables/${table.id}/close`, { method: "POST" });
+    await refresh();
+    dialog.close();
+    toast(`${table.label} is closed.`);
+  };
   const qr = h("div", { class: "grid justify-items-center gap-4 text-center" },
     h("img", { src: `/api/tables/${table.id}/qr.png`, alt: `QR code for ${table.label}`, class: "aspect-square w-full max-w-72" }),
     h("a", { class: "font-semibold text-brand underline", href: `/order/?t=${table.id}`, target: "_blank" }, "Open the customer page"));
   const orders = h("div", {});
   const dialog = openDialog(table.label, h("div", { class: "grid gap-4" }, table.open
-    ? [orders, h("details", { open: !table.visit?.orders.length }, h("summary", { class: "min-h-11 py-2 font-semibold text-brand" }, "QR code"), qr)]
-    : [h("p", { class: "text-center" }, `${table.seats} seats. Closed: open it before guests scan.`),
-      h("button", { class: "btn-main w-full", onclick: once(open) }, "Open table"), qr]));
+    ? [orders, h("details", { open: !table.visit?.orders.length }, h("summary", { class: "min-h-11 py-2 font-semibold text-brand" }, "QR code"), qr),
+      !table.now && h("button", { class: "btn", onclick: once(close) }, "Close table")]
+    : [h("p", { class: "text-center" }, table.opening ? "Paid. It opens for the next guests by itself, two minutes after the payment." : `${table.seats} seats. Closed: open it before guests scan. After that it opens by itself each time a bill is paid.`),
+      h("button", { class: "btn-main w-full", onclick: once(open) }, table.opening ? "Open it now" : "Open table"),
+      table.opening && h("button", { class: "btn w-full", onclick: once(close) }, "Keep it closed"), qr]));
   if (!table.open) return;
   const update = (visit) => draw(orders, orderList(visit));
   update(table.visit);

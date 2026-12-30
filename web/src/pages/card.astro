@@ -2,7 +2,14 @@
 import Layout from "../Layout.astro";
 ---
 <Layout title="Loyalty card | Restaurant Bundals">
-  <main id="app" class="mx-auto grid min-h-dvh max-w-lg content-center gap-6 p-5"></main>
+  <main id="app" class="mx-auto grid min-h-dvh max-w-lg content-center gap-6 p-5">
+    <div class="bones grid gap-6">
+      <p class="sr-only" role="status">Loading</p>
+      <i class="bone mx-auto h-9 w-56"></i>
+      <i class="bone aspect-[1.586] w-full rounded-2xl"></i>
+      <i class="bone mx-auto h-6 w-72 max-w-full"></i>
+    </div>
+  </main>
 </Layout>
 <script>
   import "../card-page.js";

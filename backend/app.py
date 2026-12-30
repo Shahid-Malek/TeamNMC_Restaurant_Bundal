@@ -26,9 +26,11 @@ from rules import (STATUS, ApiError, all_served, check_limits, check_location, c
 
 PRIZES = (0, 5, 10)
 NEXT_STATUS = {"waiting": "cooking", "new": "cooking", "cooking": "ready", "ready": "served"}
+LAST_STATUS = {"cooking": "new", "ready": "cooking", "served": "ready"}
 MAX_GUESTS = 40  # in one visit; stops one phone from filling a table with made-up guests
 SCANS_PER_DAY = 10  # each scan can cost money
 MAX_PHOTO = 3_000_000  # bytes; the owner page shrinks photos to well below this
+REOPEN = "+2 minutes"  # from the last payment until the table opens for the next guests
 ISO_TIME = "strftime('%Y-%m-%dT%H:%M:%SZ', o.created_at)"
 
 
@@ -81,6 +83,7 @@ def text(longest, shortest=1):
     return Annotated[str, StringConstraints(strip_whitespace=True, min_length=shortest, max_length=longest)]
 
 
+Colour = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
 Latitude = Annotated[float, Field(ge=-90, le=90)]
 Longitude = Annotated[float, Field(ge=-180, le=180)]
 
@@ -111,6 +114,12 @@ class SettingsChange(BaseModel):
     turnaround_min: int = Field(20, ge=5, le=240)
     loyalty_on: bool = True
     loyalty_percent: int = Field(20, ge=1, le=MAX_PERCENT)
+    max_table_portions: int = Field(60, ge=1, le=2000)
+    loyalty_needed: Literal[4, 6, 8, 10] = 8
+    loyalty_title: text(30) = "Loyalty card"
+    loyalty_ground: Colour = "#134e4a"
+    loyalty_foil: Colour = "#fb923c"
+    loyalty_shape: Literal["star", "heart", "cup"] = "star"
 
 
 def no_repeats(key):
@@ -124,6 +133,7 @@ def no_repeats(key):
 
 Price = Annotated[int, Field(gt=0, le=MAX_PRICE)]
 Stock = Annotated[int, Field(ge=0, le=9999)]
+Picture = Annotated[str, Field(pattern=rf"^({'|'.join(IMAGES)}|u-[\w-]{{22}})$")]  # a sample, or a photo the owner uploaded
 
 
 class OptionChoice(BaseModel):
@@ -148,7 +158,7 @@ class NewDish(BaseModel):
     category: text(40)
     price_paise: Price | None
     is_veg: bool | None = None
-    image: Literal[IMAGES] = "default"
+    image: Picture = "default"
     stock: Stock = 20
     options: Options = []
     recommended: bool = False
@@ -179,6 +189,11 @@ class NewMenu(BaseModel):
 
 class DishChange(BaseModel):
     """Only the fields that are sent are changed. The defaults are never saved."""
+    name: text(80) = ""
+    description: text(200, shortest=0) = ""
+    category: text(40) = ""
+    is_veg: bool | None = None
+    image: Picture = "default"
     price_paise: Price = 1
     stock: Stock = 0
     active: bool = True
@@ -186,6 +201,12 @@ class DishChange(BaseModel):
     recommended: bool = False
     special: bool = False
     special_paise: Price | None = None
+
+
+class Category(BaseModel):
+    """Empty means no picture."""
+    name: text(40)
+    image: Picture | Literal[""] = ""
 
 
 class Choice(BaseModel):
@@ -215,6 +236,10 @@ class Payment(BaseModel):
     method: Literal["upi_demo", "cash"]
     amount_paise: int | None = None  # what the guest saw, so that nobody pays something else
     share_no: int | None = None  # the share the guest saw, so that two phones cannot pay the same one
+
+
+class Split(BaseModel):
+    n: int = Field(ge=1, le=20)
 
 
 class StatusChange(BaseModel):
@@ -290,10 +315,19 @@ def get_settings(con):
     return con.execute("SELECT * FROM settings").fetchone()
 
 
+def reopen_tables(con):
+    """Open the tables that were paid two minutes ago. Every page asks again and again, so this needs no timer."""
+    con.execute("INSERT INTO sessions (table_id) SELECT t.id FROM tables t JOIN places p ON p.table_id = t.id"
+                " WHERE t.reopen_at <= CURRENT_TIMESTAMP"
+                " AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.table_id = t.id AND s.closed_at IS NULL)")
+    con.execute("UPDATE tables SET reopen_at = NULL WHERE reopen_at <= CURRENT_TIMESTAMP")
+
+
 def find_table(con, table_id):
-    """The table with its open session, if any (session_id is None when closed)."""
+    """The table with its open session, if any (session_id is None when closed), and the seconds until it opens by itself."""
+    reopen_tables(con)
     table = con.execute(
-        "SELECT t.id, t.label, s.id AS session_id FROM tables t JOIN places p ON p.table_id = t.id"
+        "SELECT t.id, t.label, s.id AS session_id, strftime('%s', t.reopen_at) - strftime('%s', 'now') AS opens_in FROM tables t JOIN places p ON p.table_id = t.id"
         " LEFT JOIN sessions s ON s.table_id = t.id AND s.closed_at IS NULL WHERE t.id = ?",
         (table_id,)).fetchone()
     if not table:
@@ -359,7 +393,7 @@ def table_public(table_id: int):
         table, settings = find_table(con, table_id), get_settings(con)
     is_open = table["session_id"] is not None
     wifi = {"name": settings["wifi_name"], "password": settings["wifi_password"]}
-    return {"restaurant": settings["name"], "table": table["label"], "open": is_open,
+    return {"restaurant": settings["name"], "table": table["label"], "open": is_open, "opens_in": table["opens_in"],
             "wifi": wifi if is_open and settings["wifi_name"] else None,
             "location_check": location_check_on(settings)}
 
@@ -370,7 +404,7 @@ def menu():
         rows = con.execute("SELECT * FROM menu_items WHERE active ORDER BY id").fetchall()
         settings = get_settings(con)
         return {"restaurant": settings["name"], "items": [to_item(row) for row in rows],
-                "popular": popular_dishes(con), "offers": [offer for offer in all_offers(con) if offer["active"]],
+                "categories": all_categories(con), "popular": popular_dishes(con), "offers": [offer for offer in all_offers(con) if offer["active"]],
                 "gst": {"mode": settings["gst_mode"], "percent": settings["gst_percent"]}}
 
 
@@ -404,16 +438,22 @@ def me(x_guest: GuestId = ""):
         session, settings = find_session(con, guest), get_settings(con)
         spun = con.execute("SELECT 1 FROM spins WHERE device_id = ?", (guest["device_id"],)).fetchone()
         discount, percent = table_discount(con, session["id"])
+        phones = [row["id"] for row in con.execute("SELECT id FROM guests WHERE session_id = ? ORDER BY rowid", (session["id"],))]
+        paid = con.execute("SELECT share_no FROM payments WHERE guest_id = ? ORDER BY share_no", (guest["id"],))
         return {
             "restaurant": settings["name"],
             "table": find_table(con, session["table_id"])["label"],
             "name": guest["name"],
             "open": session["closed_at"] is None,
             "guests": guest_names(con, session["id"]),
+            "number": phones.index(guest["id"]) + 1,
+            "people": session["people"],
+            "paid": [row["share_no"] for row in paid],
             "spun": spun is not None,
             "reward_percent": percent,
             "reward_name": discount,
             "loyalty_percent": settings["loyalty_percent"] if settings["loyalty_on"] else None,
+            "loyalty": loyalty.card_look(con),
             "card": loyalty.card_json(con, guest["card_id"]) if settings["loyalty_on"] and guest["card_id"] else None,
             "review_url": settings["review_url"],
             "orders": session_orders(con, session["id"]),
@@ -487,30 +527,43 @@ def bill(n: Annotated[int, Query(ge=1, le=20)] = 1, x_guest: GuestId = ""):
         return make_bill(con, find_session(con, find_guest(con, x_guest)), n)
 
 
+@app.post("/api/split")
+def split_bill(body: Split, x_guest: GuestId = ""):
+    """How many ways to split, the same on every phone at the table. The first payment fixes it."""
+    with transaction() as con:
+        session = unlocked_session(con, find_guest(con, x_guest))
+        con.execute("UPDATE sessions SET people = ? WHERE id = ?", (body.n, session["id"]))
+    return {"ok": True}
+
+
 @app.post("/api/pay")
 def pay(body: Payment, x_guest: GuestId = ""):
-    """Pay the next unpaid share. The first payment fixes n, the last one closes the table."""
+    """Pay the chosen share, or the next unpaid one. The first payment fixes n, the last one closes the table."""
     with transaction() as con:
         guest = find_guest(con, x_guest)
         session = open_session(con, guest)
         if session["split_n"] not in (None, body.n):
             raise ApiError(409, "bill_locked", f"The bill is already split {session['split_n']} ways")
+        if not session["split_n"] and session["people"] not in (None, body.n):
+            raise ApiError(409, "bill_changed", f"Somebody has just split the bill {session['people']} ways. Check the new amount, then pay.")
         if not all_served(con, session["id"]):
             raise ApiError(409, "not_served", "You can pay once every order has been served")
         bill = make_bill(con, session, body.n)
         unpaid = [s for s in bill["shares"] if not s["paid"]]
-        if body.share_no not in (None, unpaid[0]["no"]):
+        share = next((s for s in unpaid if body.share_no in (None, s["no"])), None)
+        if not share:
             raise ApiError(409, "share_paid", "This share has just been paid. Check the bill before you pay again.")
-        if body.amount_paise not in (None, unpaid[0]["amount_paise"]):
+        if body.amount_paise not in (None, share["amount_paise"]):
             raise ApiError(409, "bill_changed", "The bill has just changed. Check the new amount, then pay.")
         con.execute("INSERT INTO payments (session_id, guest_id, share_no, amount_paise, method)"
                     " VALUES (?, ?, ?, ?, ?)",
-                    (session["id"], guest["id"], unpaid[0]["no"], unpaid[0]["amount_paise"], body.method))
+                    (session["id"], guest["id"], share["no"], share["amount_paise"], body.method))
         loyalty.add_stamp(con, guest["id"])
         terms = json.dumps({"discounts": bill["discounts"], "gst": bill["gst"]})
         con.execute("UPDATE sessions SET split_n = ?, terms = ? WHERE id = ?", (body.n, terms, session["id"]))
         if len(unpaid) == 1:
             con.execute("UPDATE sessions SET closed_at = CURRENT_TIMESTAMP WHERE id = ?", (session["id"],))
+            con.execute("UPDATE tables SET reopen_at = datetime('now', ?) WHERE id = ?", (REOPEN, session["table_id"]))
         return make_bill(con, find_session(con, guest))
 
 
@@ -583,6 +636,19 @@ def move_order(order_id: int, body: StatusChange):
     return {"ok": True}
 
 
+@app.post("/api/orders/{order_id}/back", dependencies=STAFF)
+def undo_order(order_id: int):
+    """One step back, for a wrong tap. Not once the bill is being paid."""
+    with transaction() as con:
+        status = order_status(con, order_id)
+        payable = con.execute("SELECT 1 FROM orders o JOIN sessions s ON s.id = o.session_id WHERE o.id = ?"
+                              " AND s.closed_at IS NULL AND s.split_n IS NULL", (order_id,)).fetchone()
+        if status not in LAST_STATUS or not payable:
+            raise ApiError(409, "bad_status", f"This order is {status}, so it cannot go back")
+        con.execute("UPDATE orders SET status = ? WHERE id = ?", (LAST_STATUS[status], order_id))
+    return {"ok": True}
+
+
 def order_status(con, order_id):
     order = con.execute(f"SELECT {STATUS} AS status FROM orders o WHERE o.id = ?", (order_id,)).fetchone()
     if not order:
@@ -623,6 +689,7 @@ def tables():
 def visits():
     """Every open table with its orders and how much of the bill is paid."""
     with transaction() as con:
+        reopen_tables(con)
         found = []
         for session in con.execute("SELECT * FROM sessions WHERE closed_at IS NULL ORDER BY table_id").fetchall():
             bill = make_bill(con, session)
@@ -638,14 +705,28 @@ def open_table(table_id: int):
     with transaction() as con:
         if find_table(con, table_id)["session_id"] is None:
             con.execute("INSERT INTO sessions (table_id) VALUES (?)", (table_id,))
+            con.execute("UPDATE tables SET reopen_at = NULL WHERE id = ?", (table_id,))
+    return {"ok": True}
+
+
+@app.post("/api/tables/{table_id}/close", dependencies=STAFF)
+def close_table(table_id: int):
+    """Close a table where nobody has ordered, or keep a paid one from opening by itself. Other tables close when they are paid."""
+    with transaction() as con:
+        session_id = find_table(con, table_id)["session_id"]
+        if con.execute("SELECT 1 FROM orders WHERE session_id = ? AND cancel_reason IS NULL", (session_id,)).fetchone():
+            raise ApiError(409, "table_busy", "This table has orders, so it closes once the bill is paid")
+        con.execute("UPDATE sessions SET closed_at = CURRENT_TIMESTAMP WHERE id = ?", (session_id,))
+        con.execute("UPDATE tables SET reopen_at = NULL WHERE id = ?", (table_id,))
     return {"ok": True}
 
 
 @app.get("/api/tables/{table_id}/qr.png")
-def table_qr(table_id: int):
+def table_qr(table_id: int, pay: bool = False):
+    """With `pay` the code opens the table's bill instead of the menu."""
     with transaction() as con:
         find_table(con, table_id)
-    return qr_image(f"{config.PUBLIC_URL}/order/?t={table_id}")
+    return qr_image(f"{config.PUBLIC_URL}/order/?t={table_id}{'&pay=1' if pay else ''}")
 
 
 def qr_image(link):
@@ -657,13 +738,14 @@ def qr_image(link):
 # Floor plan, for the owner
 
 def floor_json(con):
+    reopen_tables(con)
     room = con.execute("SELECT style, width, height, fixtures, version FROM floor").fetchone()
     placed = con.execute(
-        "SELECT t.id, t.label, p.x, p.y, p.seats, p.shape, p.seating, p.angle, s.id IS NOT NULL AS open"
+        "SELECT t.id, t.label, p.x, p.y, p.seats, p.shape, p.seating, p.angle, s.id IS NOT NULL AS open, t.reopen_at IS NOT NULL AS opening"
         " FROM places p JOIN tables t ON t.id = p.table_id"
         " LEFT JOIN sessions s ON s.table_id = t.id AND s.closed_at IS NULL ORDER BY t.id")
     return dict(room) | {"fixtures": json.loads(room["fixtures"]),
-                         "tables": [dict(table) | {"open": bool(table["open"])} for table in placed]}
+                         "tables": [dict(table) | {"open": bool(table["open"]), "opening": bool(table["opening"])} for table in placed]}
 
 
 @app.get("/api/floor", dependencies=STAFF)
@@ -763,16 +845,29 @@ def publish_menu(body: NewMenu):
             save_offer(con, offer)
         if body.items:
             con.execute("UPDATE menu_items SET active = 0")
+            con.execute("DELETE FROM categories WHERE image = ''")  # the new menu brings its own, in its own order
         for dish in body.items:
-            if dish.price_paise is None:
-                raise ApiError(422, "price_missing", f"Fill in the missing price: {dish.name}")
-            check_special(dish.model_dump())
-            con.execute(
-                "INSERT INTO menu_items (name, description, category, price_paise, is_veg, image, stock, options,"
-                " recommended, special, special_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (dish.name, dish.description, dish.category, dish.price_paise, dish.is_veg, dish.image, dish.stock,
-                 options_json(dish.name, dish.options), dish.recommended, dish.special, dish.special_paise))
+            save_dish(con, dish)
     return {"count": len(body.items)}
+
+
+@app.post("/api/menu", dependencies=STAFF)
+def add_dish(body: NewDish):
+    with transaction() as con:
+        return to_staff_item(con.execute("SELECT * FROM menu_items WHERE id = ?", (save_dish(con, body),)).fetchone())
+
+
+def save_dish(con, dish):
+    """Add one dish to the menu and return its id."""
+    if dish.price_paise is None:
+        raise ApiError(422, "price_missing", f"Fill in the missing price: {dish.name}")
+    check_special(dish.model_dump())
+    check_picture(con, dish.image)
+    return con.execute(
+        "INSERT INTO menu_items (name, description, category, price_paise, is_veg, image, stock, options,"
+        " recommended, special, special_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (dish.name, dish.description, find_category(con, dish.category), dish.price_paise, dish.is_veg, dish.image, dish.stock,
+         options_json(dish.name, dish.options), dish.recommended, dish.special, dish.special_paise)).lastrowid
 
 
 def to_staff_item(row):
@@ -783,7 +878,8 @@ def to_staff_item(row):
 def full_menu():
     """Also the dishes that guests cannot see."""
     with transaction() as con:
-        return {"items": [to_staff_item(row) for row in con.execute("SELECT * FROM menu_items ORDER BY id")]}
+        return {"items": [to_staff_item(row) for row in con.execute("SELECT * FROM menu_items ORDER BY id")],
+                "categories": all_categories(con)}
 
 
 @app.patch("/api/menu/{dish_id}", dependencies=STAFF)
@@ -794,10 +890,94 @@ def change_dish(dish_id: int, body: DishChange):
             raise ApiError(404, "not_found", "There is no such dish")
         for name in body.model_fields_set:  # only names from DishChange
             value = options_json(dish["name"], body.options) if name == "options" else getattr(body, name)
+            if name == "category":
+                value = find_category(con, value)
+            if name == "image":
+                check_picture(con, value)
             con.execute(f"UPDATE menu_items SET {name} = ? WHERE id = ?", (value, dish_id))
         dish = con.execute("SELECT * FROM menu_items WHERE id = ?", (dish_id,)).fetchone()
         check_special(dish)
+        find_category(con, dish["category"])  # a dish that is put back may have lost its category
         return to_staff_item(dish)
+
+
+# Categories and the owner's own photos
+
+def all_categories(con):
+    """In the order of the menu."""
+    return [dict(row) for row in con.execute("SELECT id, name, image FROM categories ORDER BY id")]
+
+
+def find_category(con, name):
+    """The category as it is written on the menu. A new one is added at the end."""
+    con.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (name,))
+    return con.execute("SELECT name FROM categories WHERE name = ?", (name,)).fetchone()["name"]
+
+
+def check_picture(con, image):
+    if image.startswith("u-") and not con.execute("SELECT 1 FROM pictures WHERE id = ?", (image[2:],)).fetchone():
+        raise ApiError(422, "bad_picture", "This photo is no longer here. Choose it again.")
+
+
+def check_name(con, name, category_id=None):
+    if con.execute("SELECT 1 FROM categories WHERE name = ? AND id IS NOT ?", (name, category_id)).fetchone():
+        raise ApiError(409, "same_name", f"There is already a category called {name}")
+
+
+@app.post("/api/categories", dependencies=STAFF)
+def add_category(body: Category):
+    """Guests see it once it has a dish."""
+    with transaction() as con:
+        check_name(con, body.name)
+        check_picture(con, body.image)
+        con.execute("INSERT INTO categories (name, image) VALUES (?, ?)", (body.name, body.image))
+        return all_categories(con)
+
+
+@app.put("/api/categories/{category_id}", dependencies=STAFF)
+def change_category(category_id: int, body: Category):
+    """Its dishes and offers get the new name too."""
+    with transaction() as con:
+        old = con.execute("SELECT name FROM categories WHERE id = ?", (category_id,)).fetchone()
+        if not old:
+            raise ApiError(404, "not_found", "There is no such category")
+        check_name(con, body.name, category_id)
+        check_picture(con, body.image)
+        con.execute("UPDATE categories SET name = ?, image = ? WHERE id = ?", (body.name, body.image, category_id))
+        for table in ("menu_items", "offers"):
+            con.execute(f"UPDATE {table} SET category = ? WHERE category = ? COLLATE NOCASE", (body.name, old["name"]))
+        return all_categories(con)
+
+
+@app.delete("/api/categories/{category_id}", dependencies=STAFF)
+def remove_category(category_id: int):
+    with transaction() as con:
+        if con.execute("SELECT 1 FROM menu_items m JOIN categories c ON c.name = m.category WHERE c.id = ? AND m.active",
+                       (category_id,)).fetchone():
+            raise ApiError(409, "category_used", "This category still has dishes. Move them or take them off the menu first.")
+        con.execute("DELETE FROM categories WHERE id = ?", (category_id,))
+        return all_categories(con)
+
+
+@app.post("/api/pictures", dependencies=STAFF)
+def add_picture(photo: Annotated[bytes, Depends(read_photo)]):
+    """Keep a photo and return the name that a dish or category can use for it."""
+    with transaction() as con:
+        # A photo nobody uses any more goes after a day. An unpublished draft on the owner's device may still need it until then.
+        con.execute("DELETE FROM pictures WHERE created_at < datetime('now', '-1 day') AND 'u-' || id NOT IN"
+                    " (SELECT image FROM menu_items UNION SELECT image FROM categories)")
+        picture_id = secrets.token_urlsafe(16)
+        con.execute("INSERT INTO pictures (id, data) VALUES (?, ?)", (picture_id, photo))
+    return {"image": f"u-{picture_id}"}
+
+
+@app.get("/api/pictures/{picture_id}")
+def read_picture(picture_id: str):
+    with transaction() as con:
+        picture = con.execute("SELECT data FROM pictures WHERE id = ?", (picture_id,)).fetchone()
+    if not picture:
+        raise ApiError(404, "not_found", "There is no such photo")
+    return Response(picture["data"], media_type="image/jpeg")
 
 
 # Offers
@@ -884,6 +1064,7 @@ def reset_demo():
     with transaction() as con:
         for table in ("stamps", "rewards", "cards", "payments", "spins", "calls", "order_items", "orders", "guests", "sessions"):
             con.execute(f"DELETE FROM {table}")
+        con.execute("UPDATE tables SET reopen_at = NULL")
     return {"ok": True}
 
 

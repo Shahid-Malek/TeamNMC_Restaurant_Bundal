@@ -5,26 +5,29 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COPPER, lattice, STAR } from "./src/stamps.js";
+import { lattice, LOOK, STAR } from "./src/stamps.js";
+
+// The same mixes as in src/card.js, worked out for the look in stamps.js.
+const FOIL = ["#fdc394", LOOK.foil, "#b0662a"], SLOT = "#2f6461";
 
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const target = fileURLToPath(new URL("../backend/pass_pictures/", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "pass-"));
 mkdirSync(target, { recursive: true });
 
-const foil = `<defs><linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">${COPPER.map((colour, n) => `<stop offset="${n / 2}" stop-color="${colour}"/>`).join("")}</linearGradient></defs>`;
+const foil = `<defs><linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">${FOIL.map((colour, n) => `<stop offset="${n / 2}" stop-color="${colour}"/>`).join("")}</linearGradient></defs>`;
 
 function strip(stamps) {
   const width = 400, height = 153.6; // the shape of 375 × 144
   const stars = lattice(width, height).map(({ x, y, stamp }) => `<g transform="translate(${x} ${y})">${stamp === null
-    ? `<path d="${STAR}" fill="none" stroke="#C68B52" stroke-opacity=".28" stroke-width="1"/>`
+    ? `<path d="${STAR}" fill="none" stroke="${LOOK.foil}" stroke-opacity=".28" stroke-width="1"/>`
     : stamp < stamps
-      ? `<path d="${STAR}" fill="url(#foil)" stroke="#172C24" stroke-width="3"/><path d="${STAR}" transform="translate(12.8 12.8) scale(.6)" fill="none" stroke="#5B3A18" stroke-opacity=".55" stroke-width="1.6"/>`
-      : `<path d="${STAR}" fill="#1E382E" stroke="#172C24" stroke-width="3"/><path d="${STAR}" transform="translate(2.5 2.5) scale(.92)" fill="none" stroke="#C68B52" stroke-width="1.3"/>`}</g>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${foil}<rect width="100%" height="100%" fill="#172C24"/>${stars.join("")}</svg>`;
+      ? `<path d="${STAR}" fill="url(#foil)" stroke="${LOOK.ground}" stroke-width="3"/><path d="${STAR}" transform="translate(12.8 12.8) scale(.6)" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1.6"/>`
+      : `<path d="${STAR}" fill="${SLOT}" stroke="${LOOK.ground}" stroke-width="3"/><path d="${STAR}" transform="translate(2.5 2.5) scale(.92)" fill="none" stroke="${LOOK.foil}" stroke-width="1.3"/>`}</g>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${foil}<rect width="100%" height="100%" fill="${LOOK.ground}"/>${stars.join("")}</svg>`;
 }
 
-const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">${foil}<rect width="96" height="96" fill="#172C24"/><path d="${STAR}" transform="translate(16 16)" fill="url(#foil)"/></svg>`;
+const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">${foil}<rect width="96" height="96" fill="${LOOK.ground}"/><path d="${STAR}" transform="translate(16 16)" fill="url(#foil)"/></svg>`;
 const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${foil}<path d="${STAR}" transform="translate(4 4) scale(.875)" fill="url(#foil)"/></svg>`;
 
 function draw(name, svg, width, height, scale) {

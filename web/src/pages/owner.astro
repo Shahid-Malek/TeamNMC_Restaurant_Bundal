@@ -1,8 +1,15 @@
 ---
 import Layout from "../Layout.astro";
 ---
-<Layout title="Owner | Restaurant Bundals">
-  <div id="app"></div>
+<Layout title="Owner | Restaurant Bundals" panel="staff">
+  <div id="app">
+    <div class="bones mx-auto grid max-w-6xl gap-5 p-4">
+      <p class="sr-only" role="status">Loading</p>
+      <div class="flex gap-2"><i class="bone h-13 grow rounded-full"></i><i class="bone size-11 rounded-full"></i><i class="bone h-11 w-18 rounded-full"></i></div>
+      <i class="bone h-10 w-40"></i>
+      <i class="bone h-[60vh]"></i>
+    </div>
+  </div>
 </Layout>
 <script>
   import "../owner.js";

@@ -86,7 +86,9 @@ class Guard:
                     headers[name] = value
                 inline = " 'unsafe-inline'" if path.startswith(INLINE_SCRIPTS) else ""
                 headers["Content-Security-Policy"] = POLICY.format(inline=inline)
-                if path.startswith("/api/"):
+                if path.startswith("/api/pictures/"):
+                    headers["Cache-Control"] = "public, max-age=31536000, immutable"  # a new photo gets a new name
+                elif path.startswith("/api/"):
                     headers["Cache-Control"] = "no-store"
             await send(message)
 

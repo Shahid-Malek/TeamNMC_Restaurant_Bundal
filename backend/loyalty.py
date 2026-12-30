@@ -10,7 +10,8 @@ from pathlib import Path
 import config
 from rules import ApiError
 
-NEEDED = 8  # one for each point of the star; the strip pictures are drawn for 0 to 8
+# The look that the Wallet pictures are drawn in, for 0 to 8 stamps. The owner's own look gets a Wallet card without them.
+DRAWN = {"needed": 8, "ground": "#134e4a", "foil": "#fb923c", "shape": "star"}
 PICTURES = Path(__file__).with_name("pass_pictures")  # made by web/draw-pass.mjs
 
 
@@ -22,16 +23,22 @@ def find_card(con, card_id):
 
 
 def balance(con, card_id):
-    """Stamps left on the card. Every reward has taken a full card."""
+    """Stamps left on the card. Every reward has taken as many as were needed on that day."""
     return con.execute("SELECT (SELECT COUNT(*) FROM stamps WHERE card_id = ?1)"
-                       " - ?2 * (SELECT COUNT(*) FROM rewards WHERE card_id = ?1)", (card_id, NEEDED)).fetchone()[0]
+                       " - (SELECT COALESCE(SUM(stamps), 0) FROM rewards WHERE card_id = ?1)", (card_id,)).fetchone()[0]
+
+
+def card_look(con):
+    """What the owner has chosen for every card."""
+    return dict(con.execute("SELECT loyalty_needed AS needed, loyalty_title AS title, loyalty_ground AS ground,"
+                            " loyalty_foil AS foil, loyalty_shape AS shape FROM settings").fetchone())
 
 
 def card_json(con, card_id):
-    card, left = find_card(con, card_id), balance(con, card_id)
+    card, left, look = find_card(con, card_id), balance(con, card_id), card_look(con)
     name, percent = con.execute("SELECT name, loyalty_percent FROM settings").fetchone()
     return {"id": card["id"], "number": card["number"], "name": card["name"], "restaurant": name, "stamps": left,
-            "needed": NEEDED, "full": left >= NEEDED, "percent": percent, "wallet": wallet_ready()}
+            "full": left >= look["needed"], "percent": percent, "wallet": wallet_ready(), **look}
 
 
 def check_on(con):
@@ -66,10 +73,11 @@ def use_reward(con, guest):
     card = find_card(con, guest["card_id"])
     if con.execute("SELECT 1 FROM rewards WHERE session_id = ?", (guest["session_id"],)).fetchone():
         raise ApiError(409, "reward_used", "This table already has a loyalty reward")
-    if balance(con, card["id"]) < NEEDED:
+    needed = card_look(con)["needed"]
+    if balance(con, card["id"]) < needed:
         raise ApiError(409, "card_not_full", "This card is not full yet")
-    con.execute("INSERT INTO rewards (card_id, session_id, percent) SELECT ?, ?, loyalty_percent FROM settings",
-                (card["id"], guest["session_id"]))
+    con.execute("INSERT INTO rewards (card_id, session_id, percent, stamps) SELECT ?, ?, loyalty_percent, ? FROM settings",
+                (card["id"], guest["session_id"], needed))
     return card_json(con, card["id"])
 
 
@@ -89,31 +97,43 @@ def card_link(card_id):
     return f"{config.PUBLIC_URL}/card/#{card_id}"
 
 
+def rgb(colour):
+    return f"rgb({', '.join(str(int(colour[at:at + 2], 16)) for at in (1, 3, 5))})"
+
+
+def ink_on(colour):
+    """White or near-black text, whichever is easier to read (WCAG luminance)."""
+    red, green, blue = (value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+                        for value in (int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)))
+    return "#ffffff" if 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.18 else "#1c1917"
+
+
 def pass_json(card, settings):
-    left, link = min(card["stamps"], NEEDED), card_link(card["id"])
+    needed = card["needed"]
+    left, link, ink = min(card["stamps"], needed), card_link(card["id"]), rgb(ink_on(card["ground"]))
     field = lambda key, label, value: {"key": key, "label": label, "value": value}
-    more = NEEDED - left
+    more = needed - left
     made = {
         "formatVersion": 1,
         "passTypeIdentifier": config.PASS_TYPE_ID,
         "teamIdentifier": config.APPLE_TEAM_ID,
         "serialNumber": f"RB-{card['number']:06}",  # the same number replaces the old card in Wallet
         "organizationName": card["restaurant"],
-        "description": f"{card['restaurant']} loyalty card",
+        "description": f"{card['restaurant']}: {card['title']}",
         "logoText": card["restaurant"],
-        "backgroundColor": "rgb(23, 44, 36)", "foregroundColor": "rgb(247, 244, 237)", "labelColor": "rgb(221, 169, 113)",
+        "backgroundColor": rgb(card["ground"]), "foregroundColor": ink, "labelColor": ink,
         "sharingProhibited": True,
         "barcodes": [{"format": "PKBarcodeFormatQR", "message": link, "messageEncoding": "iso-8859-1",
                       "altText": f"No. {card['number']:06}"}],
         "storeCard": {
-            "headerFields": [field("stamps", "VISITS", f"{left} of {NEEDED}")],
+            "headerFields": [field("stamps", "VISITS", f"{left} of {needed}")],
             "secondaryFields": [
                 field("reward", "REWARD", f"{card['percent']}% off your bill"),
                 field("next", "NEXT", "Ready to use" if not more else f"{more} more visit{'s' if more > 1 else ''}")
                 | {"textAlignment": "PKTextAlignmentRight"}],
             "auxiliaryFields": [field("member", "MEMBER", card["name"])] if card["name"] else [],
             "backFields": [
-                field("how", "How it works", f"Pay at the table from your phone and you get one stamp for that visit. {NEEDED} stamps take"
+                field("how", "How it works", f"Pay at the table from your phone and you get one stamp for that visit. {needed} stamps take"
                                              f" {card['percent']}% off one bill, if no bigger discount applies."),
                 field("update", "Update this card", "After a visit, open your card and save it to Wallet again."),
                 field("link", "Your card online. Keep this link to yourself.", link)],
@@ -127,10 +147,11 @@ def pass_json(card, settings):
 def make_pass(card, settings):
     """The .pkpass file: a zip of the card, its pictures, their checksums, and a signature of those."""
     files = {"pass.json": json.dumps(pass_json(card, settings), ensure_ascii=False).encode()}
+    drawn = all(card[key] == value for key, value in DRAWN.items())
     for picture in PICTURES.glob("*.png"):
         name = picture.name
         if name.startswith("strip-"):
-            if not name.startswith(f"strip-{min(card['stamps'], NEEDED)}@"):
+            if not drawn or not name.startswith(f"strip-{min(card['stamps'], card['needed'])}@"):
                 continue
             name = "strip@" + name.split("@")[1]
         files[name] = picture.read_bytes()

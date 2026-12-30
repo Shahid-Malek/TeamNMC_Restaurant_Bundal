@@ -22,7 +22,8 @@ def test_every_staff_route_needs_the_pin(api):
               ("GET", "/api/me"), ("POST", "/api/orders"), ("POST", "/api/call"), ("POST", "/api/spin"),
               ("GET", "/api/bill"), ("POST", "/api/pay"), ("GET", "/api/tables/{table_id}/qr.png"),
               ("POST", "/api/card"), ("POST", "/api/card/reward"), ("GET", "/api/cards/{card_id}"),
-              ("GET", "/api/cards/{card_id}/qr.png"), ("GET", "/api/cards/{card_id}/wallet.pkpass")}
+              ("GET", "/api/cards/{card_id}/qr.png"), ("GET", "/api/cards/{card_id}/wallet.pkpass"),
+              ("POST", "/api/split"), ("GET", "/api/pictures/{picture_id}")}
     from app import app, staff_only
     routes = {(method, route.path): route for route in app.routes if route.path.startswith("/api/") for method in route.methods}
     open_routes = {key for key, route in routes.items()

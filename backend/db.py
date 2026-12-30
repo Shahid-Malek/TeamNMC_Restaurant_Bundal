@@ -42,5 +42,7 @@ def init():
         add_missing_columns(con)
         if not con.execute("SELECT 1 FROM settings").fetchone():
             seed(con)
+        con.execute("INSERT OR IGNORE INTO categories (name) SELECT category FROM menu_items WHERE active ORDER BY id")
+        con.execute("UPDATE menu_items SET category = (SELECT name FROM categories WHERE name = category) WHERE active")
         if not con.execute("SELECT 1 FROM floor").fetchone():  # also a database from before the floor plan
             seed_floor(con)
