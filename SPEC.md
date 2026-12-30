@@ -190,8 +190,9 @@ Each dish has an `options` list, stored as JSON text:
 - The AI gets the messages, its own last answers and the menu without sold-out dishes. It never gets names, tables, locations or device ids.
 - The AI only picks dish ids, quantities and reasons. The server drops unknown and sold-out dishes and limits quantities to the stock. The phone takes names and prices from the menu.
 - Vegetarian requests are recognised by words in the code (English, Hindi, Gujarati) and by the AI. Then the AI does not see other dishes, and dishes with `is_veg` false or null are dropped from the answer. This stays on for the chat until the guest asks for meat.
+- A budget that the guest wrote is kept by the server: it takes portions off the end of the list until the sum fits.
 - It never says that a dish is safe for an allergy. Such sentences are removed, and the guest is told to ask the staff.
-- To limit the cost: 300 characters per message, the last 6 messages, answers of 900 tokens and 8 dishes at most, 10 requests per guest in 10 minutes, 200 in 24 hours for the restaurant, 3 at once, 15 seconds each. Failed requests count too. `reset-demo` does not reset the 24 hours.
+- To limit the cost: 300 characters per message, the last 6 messages, answers of 900 tokens and 8 dishes at most, 10 requests per guest in 10 minutes, 100 in 24 hours for the restaurant (Groq's own limit without a paid plan, which also allows about 6 a minute), 3 at once, 15 seconds each. Failed requests count too. `reset-demo` does not reset the 24 hours.
 - The AI is asked outside the database transaction, so orders never wait for it.
 - The chat is kept on the phone (`rb_chat`) and starts again with a new visit.
 - The chef in `web/public/bot/` is cut from the team's picture into four layers: spoon arm, body, free arm and eyes.

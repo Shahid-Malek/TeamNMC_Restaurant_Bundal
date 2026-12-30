@@ -3,12 +3,12 @@ import io
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
-import suggest
 from test_app import HALF, PIN, api, dish, guest, join, ok, open_table, order, pay, refused, serve, set_stock  # noqa: F401
+import suggest  # after test_app, which sets the PIN for the tests
 
 
 class FakeAI:
@@ -54,10 +54,10 @@ def names(api, answer):
 # A normal answer
 
 def test_a_normal_answer(api, guest, ai):
-    ai.reply = {"message": "For 4 adults", "diet": "mixed", "budget": 900,
+    ai.reply = {"message": "For 4 adults", "diet": "mixed", "budget": 1000,
                 "items": picks(api, "Paneer Tikka", "Chicken Biryani", qty=2)}
-    answer = ok(ask(api, guest, "Suggest dishes for a group of 4 adults, mixed veg and non-veg"))
-    assert answer == {"message": "For 4 adults", "items": ai.reply["items"], "veg": False, "budget_paise": 90000,
+    answer = ok(ask(api, guest, "4 adults, mixed veg and non-veg, under ₹1000"))
+    assert answer == {"message": "For 4 adults", "items": ai.reply["items"], "veg": False, "budget_paise": 100000,
                       "ask_staff": False}
     assert len(ai.menu()) == 12
 
@@ -71,7 +71,7 @@ def test_the_ai_gets_the_menu_and_messages_but_nothing_about_the_guest(api, ai):
     ok(api.post("/api/suggest", json={"messages": history}, headers=guest))
     chat = ai.sent[0]["messages"]
     assert [message["role"] for message in chat] == ["system", "user", "assistant", "user"]
-    assert json.loads(chat[2]["content"])["items"] == [{"id": 1, "qty": 2}]
+    assert json.loads(chat[2]["content"]) == {"items": [{"id": 1, "qty": 2}], "sum": 440, "message": "Try this"}
     assert ai.menu()[0] == {"id": 1, "name": "Paneer Tikka", "about": "Grilled paneer with spices", "category": "Starters",
                             "price": 220, "veg": True, "options": ["Size (required): Half, Full +120",
                                                                    "Spice: Mild, Medium, Hot", "Extras: Extra cheese +40"]}
@@ -114,12 +114,17 @@ def test_long_texts_and_extra_fields_are_cut(api, guest, ai):
     assert "html" not in answer
 
 
-@pytest.mark.parametrize("failure", ["not json", "[]", '{"items": [', TimeoutError(), URLError("down")], ids=repr)
+@pytest.mark.parametrize("failure", ["not json", "[]", '{"items": [', {"kind": "dishes", "message": "Here is a meal", "items": []}, TimeoutError(), URLError("down")], ids=repr)
 def test_a_failed_answer(api, guest, ai, failure):
     ai.reply = failure
     refused(ask(api, guest), "bot_failed")
     ai.reply = {"message": "Back again", "items": None}
     assert ok(ask(api, guest))["message"] == "Back again"
+
+
+def test_the_guest_is_told_when_groq_wants_a_pause(api, guest, ai):
+    ai.reply = HTTPError("https://api.groq.com", 429, "Too Many Requests", {}, None)
+    refused(ask(api, guest), "bot_busy")
 
 
 def test_a_guest_cannot_change_the_rules(api, guest, ai):
@@ -131,6 +136,23 @@ def test_a_guest_cannot_change_the_rules(api, guest, ai):
     assert ai.sent[0]["messages"][-1] == {"role": "user", "content": trick}
     assert ok(api.get("/api/me", headers=guest)) == before
     assert dish(api, "Chicken Biryani")["price_paise"] == 26000
+
+
+@pytest.mark.parametrize("text, budget, given", [
+    ("under ₹1,500", 1500, 150000), ("cheaper", 870, None), ("4 people, 1500", 500, None), ("under 500", -500, None),
+    ("under 500", float("nan"), None), ("under 500", "500", None), ("under 500", True, None)])
+def test_a_budget_counts_only_if_the_guest_wrote_it(api, guest, ai, text, budget, given):
+    ai.reply["budget"] = budget
+    assert ok(ask(api, guest, text))["budget_paise"] == given
+
+
+@pytest.mark.parametrize("budget, left", [
+    (600, [("Paneer Tikka", 1), ("Chicken Biryani", 1), ("Butter Naan", 2)]), (550, [("Paneer Tikka", 1), ("Chicken Biryani", 1), ("Butter Naan", 1)]),
+    (500, [("Paneer Tikka", 1), ("Chicken Biryani", 1)]), (100, [("Paneer Tikka", 1)])])
+def test_a_list_over_the_budget_is_made_shorter(api, guest, ai, budget, left):
+    ai.reply |= {"budget": budget, "items": picks(api, "Paneer Tikka", "Chicken Biryani") + picks(api, "Butter Naan", qty=2)}
+    answer = ok(ask(api, guest, f"Under ₹{budget} for 2"))
+    assert list(zip(names(api, answer), [item["qty"] for item in answer["items"]])) == left
 
 
 # Vegetarian requests
@@ -174,11 +196,11 @@ def test_diet_words(text, veg):
 # Allergies
 
 def test_the_bot_never_promises_that_a_dish_is_safe(api, guest, ai):
-    ai.reply |= {"message": "All of these are nut-free and safe for you.",
+    ai.reply |= {"message": "Please ask the staff first. All of these are nut-free and safe for you.",
                  "items": [picks(api, "Garlic Naan")[0] | {"reason": "Contains no nuts"}]}
     answer = ok(ask(api, guest, "I have a peanut allergy"))
     assert answer["ask_staff"] is True
-    assert "safe" not in answer["message"] and answer["items"][0]["reason"] == ""
+    assert (answer["message"], answer["items"][0]["reason"]) == ("Please ask the staff first.", "")
     assert ok(ask(api, guest, "Something light"))["ask_staff"] is False
 
 

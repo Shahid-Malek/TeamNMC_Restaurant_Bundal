@@ -31,7 +31,7 @@ MAX_GUESTS = 40  # in one visit; stops one phone from filling a table with made-
 SCANS_PER_DAY = 10  # each scan can cost money
 MAX_PHOTO = 3_000_000  # bytes; the owner page shrinks photos to well below this
 SUGGESTIONS_PER_GUEST = 10  # in 10 minutes
-SUGGESTIONS_PER_DAY = 200  # for the whole restaurant, because each one can cost money
+SUGGESTIONS_PER_DAY = 100  # for the whole restaurant. Groq allows as many without a paid plan
 SUGGESTIONS_AT_ONCE = 3
 ISO_TIME = "strftime('%Y-%m-%dT%H:%M:%SZ', o.created_at)"
 
