@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tic-tac-toe</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  .arcade { --x: #F0405A; --x-glow: rgba(240,64,90,.45); --o: #F6AE2D; --o-glow: rgba(246,174,45,.4); }
+
+  /* Player cards: the active one lights up in its colour */
+  .players { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: stretch; }
+  .player {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius);
+    background: var(--bg-2); border: 1px solid var(--line); box-shadow: var(--shadow-1);
+    transition: border-color var(--t-med), box-shadow var(--t-med), transform var(--t-med) var(--ease-out);
+  }
+  .player.o { flex-direction: row-reverse; text-align: right; }
+  .player svg { width: 26px; height: 26px; flex: none; }
+  .player .who { flex: 1; min-width: 0; }
+  .player .who span { display: block; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .player .who b { display: block; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .player.active { transform: translateY(-2px); }
+  .player.x.active { border-color: var(--x); box-shadow: 0 0 0 1px var(--x) inset, 0 8px 24px var(--x-glow); }
+  .player.o.active { border-color: var(--o); box-shadow: 0 0 0 1px var(--o) inset, 0 8px 24px var(--o-glow); }
+  .draws { display: grid; place-items: center; text-align: center; padding: 0 4px; }
+  .draws span { font-size: .66rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .draws b { font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* Board: a raised slab with nine sunken wells */
+  .board-wrap { position: relative; width: min(100%, 380px, 46dvh); aspect-ratio: 1; margin: 0 auto; }
+  .board {
+    position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px;
+    border-radius: 22px; border: 1px solid var(--line);
+    background: linear-gradient(160deg, #2A2E36, #17191E 70%);
+    box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 24px 50px rgba(0,0,0,.6);
+  }
+  .arcade .cell { /* .arcade prefix outranks the shared .arcade button styles */
+    position: relative; padding: 0; min-height: 0; border-radius: 14px;
+    background: radial-gradient(circle at 50% 35%, #1D2026, #121418);
+    border: 1px solid rgba(0,0,0,.4);
+    box-shadow: inset 0 3px 8px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.05);
+  }
+  .arcade .cell:disabled { opacity: 1; cursor: default; }
+  .arcade .cell:not(:disabled):active { transform: scale(.96); box-shadow: inset 0 4px 10px rgba(0,0,0,.7); }
+  @media (hover: hover) {
+    .arcade .cell:not(:disabled):hover { filter: none; transform: none; background: radial-gradient(circle at 50% 35%, #272B33, #16181D); }
+  }
+  .cell svg { position: absolute; inset: 18%; width: 64%; height: 64%; overflow: visible; }
+  .cell .mx { stroke: var(--x); filter: drop-shadow(0 0 6px var(--x-glow)); }
+  .cell .mo { stroke: var(--o); filter: drop-shadow(0 0 6px var(--o-glow)); }
+  .cell path, .cell circle { fill: none; stroke-width: 11; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw .28s var(--ease-out) forwards; }
+  .cell path + path { animation-delay: .12s; }
+  .cell circle { transform: rotate(-90deg); transform-origin: 50% 50%; animation-duration: .38s; }
+  .arcade .cell.win { box-shadow: inset 0 3px 8px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.28), 0 0 22px rgba(255,255,255,.14); transition: box-shadow var(--t-slow); }
+  .cell.dim svg { opacity: .28; transition: opacity var(--t-slow); }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  .winline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .winline line {
+    stroke: #FFFFFF; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1;
+    filter: drop-shadow(0 0 8px rgba(255,255,255,.7)); animation: draw .45s var(--ease-out) .15s forwards;
+  }
+  #status { min-height: 1.5em; font-weight: 700; }
+  #result { place-items: end center; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+  .result-card .big.x { color: var(--x); } .result-card .big.o { color: var(--o); }
+  .result-card .row { flex-wrap: nowrap; }
+</style>
+</head>
+<body class="arcade">
+<main>
+  <div class="topbar">
+    <div><span class="eyebrow">Classic</span><h1>Tic-tac-toe</h1></div>
+    <button id="mute" class="icon-btn" aria-pressed="false" aria-label="Sound"></button>
+  </div>
+  <div class="seg" role="group" aria-label="Mode">
+    <button id="mode-bot" aria-pressed="true">Vs bot</button>
+    <button id="mode-two" aria-pressed="false">2 players</button>
+  </div>
+  <div class="players">
+    <div class="player x" id="p-x"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M22 22 78 78M78 22 22 78" stroke="#F0405A" stroke-width="13" stroke-linecap="round" fill="none"/></svg>
+      <div class="who"><span id="name-x">You</span><b id="score-x">0</b></div></div>
+    <div class="draws"><span>Draw</span><b id="score-d">0</b></div>
+    <div class="player o" id="p-o"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="30" stroke="#F6AE2D" stroke-width="13" fill="none"/></svg>
+      <div class="who"><span id="name-o">Bot</span><b id="score-o">0</b></div></div>
+  </div>
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+    <svg class="winline" id="winline" aria-hidden="true"></svg>
+  </div>
+  <p id="status" class="center" aria-live="polite"></p>
+  <div class="row">
+    <button id="again" class="btn-brand">New game</button>
+    <button id="reset">Reset score</button>
+  </div>
+</main>
+
+<div class="result" id="result" hidden>
+  <div class="result-card glass" role="dialog" aria-modal="true" aria-labelledby="r-big">
+    <span class="eyebrow">Round over</span>
+    <div class="big" id="r-big"></div>
+    <p class="muted" id="r-text"></p>
+    <div class="row"><button id="r-again" class="btn-brand">Play again</button><button id="r-close">Close</button></div>
+  </div>
+</div>
+
+<script>
+const DEMO = new URLSearchParams(location.search).has('demo');
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const $ = id => document.getElementById(id);
+const MARK = {
+  X: '<svg class="mx" viewBox="0 0 100 100"><path pathLength="100" d="M18 18 82 82"/><path pathLength="100" d="M82 18 18 82"/></svg>',
+  O: '<svg class="mo" viewBox="0 0 100 100"><circle pathLength="100" cx="50" cy="50" r="34"/></svg>',
+};
+
+let board, turn, over, vsBot = true, starter = 'X', busy = false;
+const score = { X: 0, O: 0, D: 0 };
+
+function winner(b) {
+  for (const l of LINES) if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[0]] === b[l[2]]) return { who: b[l[0]], line: l };
+  return b.every(Boolean) ? { who: 'D', line: [] } : null;
+}
+
+// Beatable bot: win if it can, block if it must, else centre, corner or anything.
+function botMove(b) {
+  const free = b.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+  const finishing = p => free.find(i => { const t = b.slice(); t[i] = p; return winner(t)?.who === p; });
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  return finishing('O') ?? finishing('X') ?? (b[4] ? undefined : 4)
+    ?? pick(free.filter(i => [0, 2, 6, 8].includes(i))) ?? pick(free);
+}
+
+// Self-check
+console.assert(winner(['X','X','X','','','','','',''])?.who === 'X', 'row win');
+console.assert(winner(['O','X','O','X','X','O','X','O','X'])?.who === 'D', 'draw');
+console.assert(botMove(['O','O','','X','X','','','','']) === 2, 'bot takes win');
+console.assert(botMove(['X','X','','O','','','','','']) === 2, 'bot blocks');
+
+/* ---------- sound (shared rb_sound setting, off by default) ---------- */
+let actx = null, soundOn = localStorage.getItem('rb_sound') === '1';
+function tone(freq, dur, type = 'sine', vol = .08, when = 0) {
+  if (!soundOn) return;
+  actx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  X: () => tone(660, .12, 'triangle', .07),
+  O: () => tone(494, .14, 'triangle', .07),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .35, 'triangle', .08, i * .1)),
+  lose: () => [440, 370, 294].forEach((f, i) => tone(f, .3, 'sine', .07, i * .14)),
+  draw: () => { tone(440, .2, 'sine', .06); tone(440, .3, 'sine', .06, .18); },
+};
+const ICON_ON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const ICON_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>';
+function renderMute() {
+  $('mute').innerHTML = soundOn ? ICON_ON : ICON_OFF;
+  $('mute').setAttribute('aria-pressed', soundOn);
+  $('mute').setAttribute('aria-label', soundOn ? 'Sound on' : 'Sound off');
+}
+$('mute').addEventListener('click', () => {
+  soundOn = !soundOn; localStorage.setItem('rb_sound', soundOn ? '1' : '0');
+  renderMute(); tone(880, .12, 'triangle', .06);
+});
+
+/* ---------- board ---------- */
+const cells = [...Array(9)].map((_, i) => {
+  const c = document.createElement('button');
+  c.className = 'cell';
+  c.addEventListener('click', () => play(i));
+  $('board').appendChild(c);
+  return c;
+});
+
+// Draw the line through the winning three, from just outside the first cell to just outside the last.
+function drawWinLine(line) {
+  const svg = $('winline');
+  if (!line.length) { svg.innerHTML = ''; return; }
+  const box = svg.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+  const mid = i => { const r = cells[i].getBoundingClientRect(); return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2]; };
+  const [a, b] = [mid(line[0]), mid(line[2])];
+  const ext = .32, dx = (b[0] - a[0]) * ext / 2, dy = (b[1] - a[1]) * ext / 2;
+  svg.innerHTML = `<line pathLength="1" x1="${a[0] - dx}" y1="${a[1] - dy}" x2="${b[0] + dx}" y2="${b[1] + dy}"/>`;
+}
+
+function render() {
+  const w = winner(board);
+  cells.forEach((c, i) => {
+    const v = board[i];
+    if (c.dataset.mark !== v) { c.dataset.mark = v; c.innerHTML = v ? MARK[v] : ''; } // only new marks animate
+    c.classList.toggle('win', !!w?.line.includes(i));
+    c.classList.toggle('dim', !!(w && w.who !== 'D' && v && !w.line.includes(i)));
+    c.disabled = !!v || over || busy;
+    c.setAttribute('aria-label', `Row ${Math.floor(i / 3) + 1}, column ${i % 3 + 1}, ${v || 'empty'}`);
+  });
+  $('p-x').classList.toggle('active', !over && turn === 'X');
+  $('p-o').classList.toggle('active', !over && turn === 'O');
+  $('name-x').textContent = vsBot ? 'You' : 'Player X';
+  $('name-o').textContent = vsBot ? 'Bot' : 'Player O';
+  for (const k of ['X', 'O', 'D']) $('score-' + k.toLowerCase()).textContent = score[k];
+  $('status').textContent = !w ? (busy ? 'Bot is thinking…' : vsBot ? 'Your turn' : `Player ${turn}'s turn`) : resultText(w).title;
+  $('status').style.color = w ? '' : turn === 'X' ? 'var(--x)' : 'var(--o)';
+}
+
+function resultText(w) {
+  if (w.who === 'D') return { title: "It's a draw", text: 'Nobody wins this round.', cls: '' };
+  if (vsBot) return w.who === 'X' ? { title: 'You win!', text: 'Nicely played.', cls: 'x' } : { title: 'Bot wins', text: 'Try another round.', cls: 'o' };
+  return { title: `Player ${w.who} wins!`, text: 'Swap the phone and go again.', cls: w.who.toLowerCase() };
+}
+
+function place(i) {
+  board[i] = turn;
+  sfx[turn]();
+  const w = winner(board);
+  if (w) {
+    over = true; score[w.who]++;
+    drawWinLine(w.line);
+    if (w.who === 'D') sfx.draw(); else if (vsBot && w.who === 'O') sfx.lose(); else sfx.win();
+    if (w.who !== 'D') navigator.vibrate?.(60);
+    setTimeout(() => showResult(w), w.line.length ? 850 : 450); // let the line draw first
+  } else turn = turn === 'X' ? 'O' : 'X';
+}
+
+function showResult(w) {
+  if (!over) return; // a new game started meanwhile
+  const r = resultText(w);
+  $('r-big').textContent = r.title; $('r-big').className = 'big ' + r.cls;
+  $('r-text').textContent = `${r.text} Score ${score.X} – ${score.O}${score.D ? `, ${score.D} drawn` : ''}.`;
+  $('result').hidden = false; $('r-again').focus();
+}
+function closeResult() { $('result').hidden = true; }
+
+function play(i) {
+  if (board[i] || over || busy) return;
+  place(i);
+  if (vsBot && !over && turn === 'O') botTurn(); else render();
+}
+
+function botTurn() {
+  busy = true; render();
+  setTimeout(() => { busy = false; place(botMove(board)); render(); }, 450);
+}
+
+function newGame() {
+  if (busy) return;
+  closeResult();
+  board = Array(9).fill(''); over = false; drawWinLine([]);
+  turn = starter; starter = starter === 'X' ? 'O' : 'X'; // take turns starting
+  if (vsBot && turn === 'O') botTurn(); else render();
+}
+
+function resetScore() {
+  if (busy) return;
+  score.X = score.O = score.D = 0; starter = 'X';
+  newGame();
+}
+
+function setMode(bot) {
+  if (busy || vsBot === bot) return;
+  vsBot = bot;
+  $('mode-bot').setAttribute('aria-pressed', bot);
+  $('mode-two').setAttribute('aria-pressed', !bot);
+  resetScore();
+}
+
+$('mode-bot').addEventListener('click', () => setMode(true));
+$('mode-two').addEventListener('click', () => setMode(false));
+$('again').addEventListener('click', newGame);
+$('reset').addEventListener('click', resetScore);
+$('r-again').addEventListener('click', newGame);
+$('r-close').addEventListener('click', closeResult);
+$('result').addEventListener('click', e => { if (e.target.id === 'result') closeResult(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeResult(); });
+addEventListener('resize', () => { const w = board && winner(board); if (w) drawWinLine(w.line); });
+
+if (DEMO) document.body.insertAdjacentHTML('afterbegin', '<span class="demo-tag">DEMO</span>');
+renderMute();
+newGame();
+</script>
+</body>
+</html>

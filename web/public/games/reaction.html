@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reaction time</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  .arcade main { gap: 12px; }
+  .arcade h1, .race { font-family: var(--font-display); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: -.01em; }
+
+  /* The scene: gantry on top, track below. Every tap on it counts during an attempt. */
+  .stage {
+    --lit: 0; /* lamps on, 0 to 5: drives the red light falling on the track */
+    position: relative; height: clamp(290px, 46dvh, 400px); overflow: hidden; border-radius: 20px;
+    background: radial-gradient(90% 60% at 50% 48%, #232833, transparent 70%), linear-gradient(180deg, #0B0C0F, #14171D 50%, #0E1013);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 24px 50px rgba(0,0,0,.6), 0 0 calc(var(--lit) * 10px) rgba(240,40,60,.28);
+    touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .stage.early { border-color: var(--accent); box-shadow: 0 24px 50px rgba(0,0,0,.6), 0 0 44px rgba(246,174,45,.3); }
+  .track { position: absolute; left: 0; bottom: 0; width: 100%; height: 56%; display: block; transform-origin: 50% 0; }
+  .stage.launch .track { animation: launch .7s var(--ease-out); }
+  @keyframes launch { 30% { transform: scale(1.5, 1.25); } }
+  .stage::after { /* red light on the asphalt */
+    content: ''; position: absolute; inset: 0; pointer-events: none; opacity: calc(var(--lit) * .2);
+    background: radial-gradient(75% 60% at 50% 34%, rgba(255,40,55,.42), transparent);
+  }
+
+  .gantry { position: absolute; inset: 0 0 auto; padding: 26px 12px 0; }
+  .gantry::before { /* truss beam */
+    content: ''; position: absolute; left: 0; right: 0; top: 10px; height: 26px;
+    background:
+      repeating-linear-gradient(60deg, transparent 0 11px, #4A505C 11px 13px),
+      repeating-linear-gradient(-60deg, transparent 0 11px, #3A3F49 11px 13px), #14161A;
+    border-block: 4px solid #565D6A; box-shadow: 0 8px 16px rgba(0,0,0,.6);
+  }
+  .pods { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .pod {
+    padding: 9px 6px 12px; border-radius: 10px; border: 1px solid #353A44;
+    background: linear-gradient(160deg, #2A2E36, #0C0D10 55%);
+    box-shadow: 0 1px 0 rgba(255,255,255,.14) inset, 0 10px 18px rgba(0,0,0,.65);
+  }
+  .lamp {
+    position: relative; aspect-ratio: 1; border-radius: 50%; overflow: visible;
+    background: radial-gradient(circle at 50% 40%, #3B1115, #1D080A 65%, #0E0405);
+    box-shadow: 0 0 0 3px #050506, 0 -3px 0 3px #000, 0 4px 6px rgba(0,0,0,.8) inset;
+  }
+  /* Only the "on" state has a transition, so the lamps cut out in a single frame. */
+  .lamp.on {
+    background: radial-gradient(circle at 50% 45%, #FFD9CF, #FF5147 28%, #F01226 62%, #A3000F);
+    box-shadow: 0 0 0 3px #050506, 0 -3px 0 3px #000, 0 0 16px 5px rgba(255,35,50,.75), 0 0 44px 12px rgba(255,25,45,.4);
+    transition: background 90ms, box-shadow 90ms;
+  }
+  .lamp::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 1.1px, rgba(0,0,0,.32) 1.7px) 50% 50% / 5px 5px; } /* LED grid */
+  .lamp::after { content: ''; position: absolute; left: 18%; right: 18%; top: 7%; height: 30%; border-radius: 50%; background: linear-gradient(180deg, rgba(255,255,255,.38), transparent); } /* glass */
+
+  .readout {
+    position: absolute; inset: 40% 0 0; z-index: 1; padding: 0 14px 12px; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center;
+  }
+  #big { font-size: clamp(2.6rem, 14vw, 3.9rem); line-height: 1; text-shadow: 0 3px 0 rgba(0,0,0,.45), 0 8px 26px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
+  #big small { font-size: .42em; margin-left: .15em; color: var(--muted); text-transform: none; }
+  #big.pop { animation: rb-pop var(--t-med) var(--ease-pop); }
+  .early #big { color: var(--accent); font-size: clamp(2.1rem, 11vw, 3.1rem); }
+  .go #big { color: var(--ok); }
+  #small { font-weight: 600; padding: 5px 12px; border-radius: 999px; background: rgba(9,10,12,.78); font-size: .92rem; }
+
+  /* Tries, like sector times: the bar takes the colour of the rating */
+  .tries { display: flex; gap: 6px; }
+  .tries div { flex: 1; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--line); border-bottom: 3px solid var(--tone, #3A3F49); border-radius: 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+  .tries span { font-size: .72rem; font-weight: 800; color: var(--muted); }
+  .tries b { font-variant-numeric: tabular-nums; font-size: .95rem; white-space: nowrap; }
+
+  #result { place-items: end center; }
+  #r-rating { font-size: 1.25rem; color: var(--tone); }
+  .badge { align-self: center; padding: 3px 10px; border-radius: 999px; font-size: .72rem; font-weight: 800; letter-spacing: .12em; background: linear-gradient(180deg, var(--accent-hi), var(--accent-lo)); color: var(--on-accent); }
+  .scale { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .scale span { padding-top: 6px; font-size: .74rem; font-weight: 700; color: var(--muted); border-top: 5px solid #3A3F49; }
+  .scale .hit { border-color: var(--tone); color: var(--ink); }
+  .result-card .row { flex-wrap: nowrap; }
+</style>
+</head>
+<body class="arcade">
+<main>
+  <div class="topbar">
+    <div><span class="eyebrow">Lights out challenge</span><h1>Reaction time</h1></div>
+    <button id="mute" class="icon-btn" aria-pressed="false" aria-label="Sound"></button>
+  </div>
+  <div class="stats">
+    <div class="stat"><span>Last</span><b id="last">–</b></div>
+    <div class="stat"><span>Best try</span><b id="fast">–</b></div>
+    <div class="stat"><span>Best avg</span><b id="best">–</b></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <svg class="track" viewBox="0 0 360 200" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B1E24"/><stop offset="1" stop-color="#30343D"/></linearGradient><linearGradient id="land" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1A2220"/><stop offset="1" stop-color="#0D1110"/></linearGradient></defs>
+      <path d="M0 0h360v200H0z" fill="url(#land)"/>
+      <path d="M148 0h64L420 200H-60z" fill="url(#road)"/>
+      <g id="kerbs"></g>
+      <g fill="none" stroke="#E8EAEE" stroke-opacity=".2" stroke-linejoin="round">
+        <path d="M150 42v-9h23v9" stroke-width="2"/><path d="M190 66v-11h32v11" stroke-width="2.6"/>
+        <path d="M107 108v-17h50v17" stroke-width="3.6"/><path d="M199 160v-24h77v24" stroke-width="5"/>
+      </g>
+    </svg>
+    <div class="gantry" aria-hidden="true"><div class="pods">
+      <div class="pod"><div class="lamp"></div></div><div class="pod"><div class="lamp"></div></div><div class="pod"><div class="lamp"></div></div><div class="pod"><div class="lamp"></div></div><div class="pod"><div class="lamp"></div></div>
+    </div></div>
+    <div class="readout" aria-live="assertive"><div id="big" class="race"></div><div id="small"></div></div>
+  </div>
+
+  <div class="tries"><div><span>T1</span><b>–</b></div><div><span>T2</span><b>–</b></div><div><span>T3</span><b>–</b></div></div>
+  <button id="main" class="btn-brand btn-lg btn-block">Start</button>
+</main>
+
+<div class="result" id="result" hidden>
+  <div class="result-card glass" role="dialog" aria-modal="true" aria-labelledby="r-title">
+    <span class="eyebrow" id="r-title">Average of 3 tries</span>
+    <div class="big num" id="r-avg"></div>
+    <div class="race" id="r-rating"></div>
+    <span class="badge" id="r-badge" hidden>NEW BEST</span>
+    <div class="scale" aria-hidden="true"><span>&lt; 200</span><span>&lt; 250</span><span>&lt; 300</span><span>300 +</span></div>
+    <p class="muted" id="r-text"></p>
+    <div class="row"><button id="again" class="btn-brand">Race again</button><button id="close">Close</button></div>
+  </div>
+</div>
+
+<script>
+const DEMO = new URLSearchParams(location.search).has('demo');
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TRIES = 3, STEP = 700; // ms between lamps
+const $ = id => document.getElementById(id);
+const stage = $('stage'), lamps = [...document.querySelectorAll('.lamp')], tryEls = [...document.querySelectorAll('.tries div')];
+
+// state: idle | lights | go | shown | early | done. Taps are only measured in lights and go.
+let state = 'idle', times = [], goAt = 0, timer = 0, raf = 0, eatClick = false, pressedAt = -1000;
+let best = +localStorage.getItem('rb_reaction_best') || 0; // best average of 3
+let fast = +localStorage.getItem('rb_reaction_fast') || 0; // best single try
+const attempting = () => state === 'lights' || state === 'go';
+
+const average = a => Math.round(a.reduce((s, x) => s + x, 0) / a.length);
+const RATINGS = [[200, 'Excellent reaction', '#34D399'], [250, 'Very fast', '#A3E635'], [300, 'Good reaction', '#F6AE2D'], [Infinity, 'Keep practising', '#F87171']];
+const rate = ms => RATINGS.findIndex(r => ms < r[0]);
+console.assert(average([200, 250, 301]) === 250, 'average');
+console.assert([199, 200, 249, 250, 299, 300].map(rate).join() === '0,1,1,2,2,3', 'ratings');
+
+/* ---------- sound (shared rb_sound setting, off by default) ---------- */
+let actx = null, soundOn = localStorage.getItem('rb_sound') === '1';
+function tone(freq, dur, type = 'sine', vol = .08, when = 0, slideTo = 0) {
+  if (!soundOn) return;
+  actx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + .02);
+}
+// Lights-out itself is silent: a sound there would help players who have it on.
+const sfx = {
+  lamp: () => tone(440, .14, 'square', .04),
+  launch: () => { tone(90, .55, 'sawtooth', .07, 0, 340); tone(135, .55, 'sawtooth', .035, 0, 510); },
+  early: () => { tone(220, .18, 'square', .05); tone(165, .3, 'square', .05, .2); },
+  best: () => [784, 988, 1319].forEach((f, i) => tone(f, .25, 'triangle', .07, i * .1)),
+};
+const ICON = {
+  on: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  off: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>',
+};
+function renderMute() {
+  $('mute').innerHTML = soundOn ? ICON.on : ICON.off;
+  $('mute').setAttribute('aria-pressed', soundOn);
+  $('mute').setAttribute('aria-label', soundOn ? 'Sound on' : 'Sound off');
+}
+$('mute').addEventListener('click', () => {
+  soundOn = !soundOn; localStorage.setItem('rb_sound', soundOn ? '1' : '0');
+  renderMute(); tone(880, .12, 'triangle', .06);
+});
+
+/* ---------- display ---------- */
+function show(cls, big, small, button) {
+  stage.className = 'stage ' + cls;
+  $('big').innerHTML = big; $('small').textContent = small; $('small').hidden = !small; $('main').textContent = button;
+}
+function pop() { const b = $('big'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+function setLamps(k) { lamps.forEach((l, i) => l.classList.toggle('on', i < k)); stage.style.setProperty('--lit', k); }
+const ms = v => v ? v + ' ms' : '–';
+function renderTimes() {
+  tryEls.forEach((el, i) => {
+    el.lastElementChild.textContent = ms(times[i]);
+    el.style.setProperty('--tone', times[i] ? RATINGS[rate(times[i])][2] : '#3A3F49');
+  });
+  if (times.length) $('last').textContent = ms(times.at(-1));
+  $('fast').textContent = ms(fast); $('best').textContent = ms(best);
+}
+
+/* ---------- one attempt ---------- */
+function stop() { clearTimeout(timer); cancelAnimationFrame(raf); }
+
+function start() {
+  stop();
+  if (state === 'done') { times = []; renderTimes(); }
+  $('result').hidden = true;
+  state = 'lights'; setLamps(0);
+  show('', 'Ready', `Try ${times.length + 1} of ${TRIES}`, 'Tap when the lights go out');
+  timer = setTimeout(nextLamp, STEP, 1);
+}
+
+function nextLamp(k) {
+  setLamps(k); sfx.lamp();
+  if (k < 5) { timer = setTimeout(nextLamp, STEP, k + 1); return; }
+  $('big').textContent = 'Wait';
+  // Switch off inside a frame callback, so the clock starts with the frame that shows it.
+  timer = setTimeout(() => { raf = requestAnimationFrame(lightsOut); }, 1000 + Math.random() * 2500);
+}
+
+function lightsOut() {
+  setLamps(0); show('go', 'Go!', '', 'Tap!');
+  state = 'go'; goAt = performance.now();
+}
+
+function press() {
+  const now = performance.now(); // read first so handler work doesn't count
+  stop(); pressedAt = now;
+  if (state === 'lights') {
+    state = 'early'; setLamps(0); sfx.early(); navigator.vibrate?.([60, 50, 60]);
+    show('early', 'False start', 'Too soon. That try did not count.', 'Retry'); pop();
+    if (!REDUCED) stage.animate([0, -7, 6, -4, 2, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 360, easing: 'ease-out' });
+    return;
+  }
+  const t = Math.max(1, Math.round(now - goAt));
+  times.push(t);
+  if (!fast || t < fast) { fast = t; localStorage.setItem('rb_reaction_fast', fast); }
+  navigator.vibrate?.(20); sfx.launch();
+  const last = times.length === TRIES;
+  state = last ? 'done' : 'shown';
+  show('launch', `${t}<small>ms</small>`, RATINGS[rate(t)][1], last ? 'Race again' : 'Next try'); pop();
+  if (last) finish();
+  renderTimes();
+}
+
+function finish() {
+  const avg = average(times), r = rate(avg), newBest = !best || avg < best, old = best;
+  if (newBest) { best = avg; localStorage.setItem('rb_reaction_best', best); }
+  $('r-avg').textContent = avg + ' ms';
+  $('r-rating').textContent = RATINGS[r][1];
+  $('result').style.setProperty('--tone', RATINGS[r][2]);
+  document.querySelectorAll('.scale span').forEach((s, i) => s.classList.toggle('hit', i === r));
+  $('r-badge').hidden = !newBest;
+  $('r-text').textContent = newBest ? (old ? `Your old best was ${old} ms.` : 'Your first average. Now beat it.') : `Your best is ${best} ms.`;
+  timer = setTimeout(() => { $('result').hidden = false; $('again').focus(); if (newBest) sfx.best(); }, 1100); // time to read the last try first
+}
+
+/* ---------- input ---------- */
+// During an attempt the first touch counts, on the scene or the button. The click that follows it must not start the next try.
+function pointer(e) {
+  eatClick = attempting() && e.currentTarget === $('main'); // only the button gets a click afterwards
+  if (attempting()) { e.preventDefault(); press(); }
+}
+stage.addEventListener('pointerdown', pointer);
+$('main').addEventListener('pointerdown', pointer);
+$('main').addEventListener('click', () => { if (eatClick) eatClick = false; else if (!attempting() && performance.now() - pressedAt > 500) start(); }); // the pause stops a double tap skipping the result
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('result').hidden) return closeResult();
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  if (e.repeat) return e.preventDefault(); // a held key is one press
+  eatClick = false;
+  if (attempting()) { e.preventDefault(); press(); } // preventDefault also cancels the click
+});
+function closeResult() { $('result').hidden = true; $('main').focus(); }
+$('again').addEventListener('click', () => { start(); $('main').focus(); });
+$('close').addEventListener('click', closeResult);
+
+// Leaving the page mid-attempt would make the next tap unfair; that try starts over.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && attempting()) { stop(); state = 'shown'; setLamps(0); show('', 'Paused', 'This try will start over.', 'Continue'); }
+});
+
+/* ---------- first paint ---------- */
+// Kerbs: red and white blocks that grow towards the viewer.
+{
+  let y = 0, h = 5, out = '';
+  for (let i = 0; y < 200; i++, h *= 1.22) {
+    const y2 = Math.min(200, y + h), w = v => 3 + v * .1;
+    for (const x of [v => 148 - v * 1.04, v => 212 + v * 1.04]) { const s = x(0) < 180 ? -1 : 1; out += `<path fill="${i % 2 ? '#D9DCE2' : '#C81E3A'}" d="M${x(y)} ${y}L${x(y) + s * w(y)} ${y}L${x(y2) + s * w(y2)} ${y2}L${x(y2)} ${y2}z"/>`; }
+    y = y2;
+  }
+  $('kerbs').innerHTML = out;
+}
+show('', 'Ready?', 'Five red lights. Tap when they go out.', 'Start');
+renderTimes(); renderMute();
+if (DEMO) document.body.insertAdjacentHTML('afterbegin', '<span class="demo-tag">DEMO</span>');
+</script>
+</body>
+</html>

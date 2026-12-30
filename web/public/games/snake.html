@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  .arcade main { gap: 12px; }
+  .top-actions { display: flex; gap: 8px; }
+  .stat.bump b { animation: bump .32s var(--ease-pop); }
+  @keyframes bump { 40% { transform: scale(1.35); color: var(--ok); } }
+  .stat.bump.gold b { animation-name: bumpgold; animation-duration: .45s; }
+  @keyframes bumpgold { 40% { transform: scale(1.5); color: var(--accent); } }
+
+  .stage {
+    position: relative; width: min(92vw, 380px, 48dvh); aspect-ratio: 1; margin: 0 auto;
+    border-radius: 20px; padding: 6px;
+    background: linear-gradient(160deg, #2A2E36, #15171B 70%);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 24px 50px rgba(0,0,0,.6), 0 0 40px rgba(52,211,153,.08);
+  }
+  #board { width: 100%; height: 100%; display: block; border-radius: 14px; touch-action: none; }
+  .overlay {
+    position: absolute; inset: 6px; border-radius: 14px; display: grid; place-items: center; padding: 16px;
+    background: rgba(10,11,13,.55);
+  }
+  .overlay[hidden] { display: none; }
+  .ov-card {
+    width: min(100%, 290px); text-align: center; padding: 22px 18px 18px; border-radius: 18px;
+    display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow-2);
+    animation: rb-pop var(--t-slow) var(--ease-pop);
+  }
+  .ov-card .big { font-family: var(--font-display); font-weight: 900; font-size: 2rem; letter-spacing: -.02em; line-height: 1; }
+  .ov-card .badge {
+    align-self: center; padding: 3px 10px; border-radius: 999px; font-size: .72rem; font-weight: 800; letter-spacing: .12em;
+    background: linear-gradient(180deg, var(--accent-hi), var(--accent-lo)); color: var(--on-accent);
+  }
+  .ov-card .row { flex-wrap: nowrap; }
+
+  /* D-pad */
+  .pad { display: grid; grid-template-columns: repeat(3, 66px); grid-template-rows: repeat(3, 52px); gap: 6px; justify-content: center; }
+  .arcade .pad button { padding: 0; min-height: 0; border-radius: 14px; touch-action: none; }
+  .pad button svg { width: 24px; height: 24px; }
+  .pad .up { grid-area: 1 / 2; } .pad .left { grid-area: 2 / 1; } .pad .right { grid-area: 2 / 3; } .pad .down { grid-area: 3 / 2; }
+  .pad .hub { grid-area: 2 / 2; border-radius: 50%; margin: 10px 17px; background: radial-gradient(circle at 40% 35%, #2B2F38, #15171B); box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+  .arcade .pad button.held { transform: translateY(1px) scale(.96); filter: brightness(1.25); }
+</style>
+</head>
+<body class="arcade">
+<main>
+  <div class="topbar">
+    <div><span class="eyebrow">Arcade</span><h1>Snake</h1></div>
+    <div class="top-actions">
+      <button id="pause" class="icon-btn" aria-label="Pause" disabled></button>
+      <button id="mute" class="icon-btn" aria-pressed="false" aria-label="Sound"></button>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat" id="stat-score"><span>Score</span><b id="score">0</b></div>
+    <div class="stat"><span>Best</span><b id="best">0</b></div>
+    <div class="stat"><span>Speed</span><b id="level">1</b></div>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="board" role="img" aria-label="Snake board"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="ov-card glass" role="dialog" aria-labelledby="ov-title">
+        <span class="eyebrow" id="ov-eyebrow">Ready</span>
+        <div class="big" id="ov-title">Snake</div>
+        <span class="badge" id="ov-badge" hidden>NEW BEST</span>
+        <p class="muted" id="ov-text">Swipe on the board or use the arrows. Eat the apples, avoid the walls and your own tail. Golden apples are worth 5.</p>
+        <div class="row">
+          <button id="primary" class="btn-brand">Start</button>
+          <button id="secondary" hidden>Restart</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pad" aria-label="Direction buttons">
+    <button class="up" data-dir="up" aria-label="Up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button class="left" data-dir="left" aria-label="Left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
+    <span class="hub" aria-hidden="true"></span>
+    <button class="right" data-dir="right" aria-label="Right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+    <button class="down" data-dir="down" aria-label="Down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
+</main>
+<script>
+const DEMO = new URLSearchParams(location.search).has('demo');
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const N = 16; // grid cells per side
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const $ = id => document.getElementById(id);
+const canvas = $('board'), ctx = canvas.getContext('2d');
+
+// state: ready | playing | paused | over
+let state = 'ready', snake, prev, dir, queue, food, foodBorn = 0, score = 0, eaten = 0;
+let bag = [], foodKind = 'red';
+const GOLD_POINTS = 5;
+let interval = 150, lastTick = 0, dying = 0;
+let best = +localStorage.getItem('rb_snake_best') || 0;
+const fx = []; // particles and "+1" pops
+
+/* ---------- rules (unchanged) ---------- */
+// Queue a turn; ignore reversals and repeats against the last queued direction.
+function turn(q, cur, d) {
+  const last = q.length ? q[q.length - 1] : cur;
+  const [ax, ay] = DIRS[last], [bx, by] = DIRS[d];
+  if (q.length < 2 && !(ax + bx === 0 && ay + by === 0) && last !== d) q.push(d);
+}
+// One step: returns 'dead', 'ate' or 'moved'. Mutates s (head first).
+function step(s, d, f) {
+  const [dx, dy] = DIRS[d];
+  const head = [s[0][0] + dx, s[0][1] + dy];
+  const ate = head[0] === f[0] && head[1] === f[1];
+  const body = ate ? s : s.slice(0, -1); // the tail moves away this step unless we grow
+  if (head[0] < 0 || head[1] < 0 || head[0] >= N || head[1] >= N || body.some(p => p[0] === head[0] && p[1] === head[1])) return 'dead';
+  s.unshift(head);
+  if (!ate) s.pop();
+  return ate ? 'ate' : 'moved';
+}
+// Self-check
+{ const q = []; turn(q, 'right', 'left'); console.assert(q.length === 0, 'no reverse'); turn(q, 'right', 'up'); turn(q, 'right', 'left'); console.assert(q.join() === 'up,left', 'queued turns'); }
+console.assert(step([[0, 0]], 'left', [5, 5]) === 'dead', 'wall');
+console.assert(step([[1, 0], [0, 0]], 'right', [2, 0]) === 'ate', 'eat');
+console.assert(step([[1, 1], [1, 0], [0, 0], [0, 1]], 'left', [9, 9]) === 'moved', 'chase own tail is safe');
+
+// Apples come from a shuffled bag: 25 red plus 1 to 3 golden, refilled when empty.
+function makeBag() {
+  const k = 1 + Math.floor(Math.random() * 3);
+  const b = [...Array(25).fill('red'), ...Array(k).fill('gold')];
+  for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+  return b;
+}
+for (let k = 0; k < 50; k++) { const b = makeBag(), g = b.filter(x => x === 'gold').length; console.assert(b.length - g === 25 && g >= 1 && g <= 3, 'apple bag'); }
+
+function placeFood() {
+  const free = [];
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (!snake.some(p => p[0] === x && p[1] === y)) free.push([x, y]);
+  foodBorn = performance.now();
+  if (!bag.length) bag = makeBag();
+  foodKind = bag.pop();
+  return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+}
+const speedFor = s => Math.max(70, 150 - s * 3); // ms per step from apples eaten, so golden points don't jump the speed
+const levelFor = s => 1 + Math.floor((150 - speedFor(s)) / 15);
+
+/* ---------- sound (shared rb_sound setting, off by default) ---------- */
+let actx = null, soundOn = localStorage.getItem('rb_sound') === '1';
+function tone(freq, dur, type = 'sine', vol = .08, when = 0, slideTo = 0) {
+  if (!soundOn) return;
+  actx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  start: () => { tone(523, .1, 'triangle', .07); tone(784, .14, 'triangle', .07, .09); },
+  eat: () => tone(600 + Math.min(score, 30) * 12, .09, 'square', .045, 0, 1200 + Math.min(score, 30) * 20),
+  gold: () => [988, 1319, 1760, 2093].forEach((f, i) => tone(f, .2, 'triangle', .07, i * .06)),
+  die: () => tone(330, .5, 'sawtooth', .06, 0, 70),
+  best: () => [784, 988, 1319].forEach((f, i) => tone(f, .25, 'triangle', .07, .45 + i * .1)),
+};
+const ICON = {
+  on: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  off: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>',
+  pause: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>',
+  play: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+};
+function renderMute() {
+  $('mute').innerHTML = soundOn ? ICON.on : ICON.off;
+  $('mute').setAttribute('aria-pressed', soundOn);
+  $('mute').setAttribute('aria-label', soundOn ? 'Sound on' : 'Sound off');
+}
+$('mute').addEventListener('click', () => {
+  soundOn = !soundOn; localStorage.setItem('rb_sound', soundOn ? '1' : '0');
+  renderMute(); tone(880, .12, 'triangle', .06);
+});
+
+/* ---------- drawing ---------- */
+let S = 0, C = 0, bg = null; // canvas px, cell px, cached board background
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  S = canvas.width = canvas.height = Math.round(canvas.clientWidth * dpr);
+  C = S / N;
+  bg = document.createElement('canvas'); bg.width = bg.height = S;
+  const b = bg.getContext('2d');
+  const g = b.createRadialGradient(S / 2, S * .35, 0, S / 2, S / 2, S * .75);
+  g.addColorStop(0, '#1A1D23'); g.addColorStop(1, '#0D0E11');
+  b.fillStyle = g; b.fillRect(0, 0, S, S);
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if ((x + y) % 2) { b.fillStyle = 'rgba(255,255,255,.018)'; b.fillRect(x * C, y * C, C, C); }
+  b.strokeStyle = 'rgba(255,255,255,.035)'; b.lineWidth = 1;
+  for (let i = 1; i < N; i++) { b.beginPath(); b.moveTo(i * C, 0); b.lineTo(i * C, S); b.moveTo(0, i * C); b.lineTo(S, i * C); b.stroke(); }
+}
+
+const FONT = getComputedStyle(document.body).getPropertyValue('--font-display') || 'system-ui';
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function drawApple(now) {
+  if (!food) return;
+  // rAF time can trail performance.now(), so clamp: a negative radius throws
+  const born = Math.min(1, Math.max(.01, (now - foodBorn) / 260)), pop = born < 1 ? 1 + Math.sin(born * Math.PI) * .25 : 1;
+  const pulse = REDUCED ? 0 : Math.sin(now / 300) * .04;
+  const gold = foodKind === 'gold';
+  const x = (food[0] + .5) * C, y = (food[1] + .5) * C, r = C * (gold ? .46 : .42) * born * pop * (1 + pulse);
+  ctx.save();
+  ctx.shadowColor = gold ? 'rgba(246,174,45,.9)' : 'rgba(240,64,90,.75)'; ctx.shadowBlur = C * (gold ? .9 : .6);
+  const g = ctx.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r);
+  if (gold) { g.addColorStop(0, '#FFF6CF'); g.addColorStop(.45, '#F6AE2D'); g.addColorStop(1, '#93600A'); }
+  else { g.addColorStop(0, '#FF8A9A'); g.addColorStop(.45, '#E8243F'); g.addColorStop(1, '#8E0F22'); }
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#6B4A2A'; ctx.lineWidth = C * .07; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y - r * .8); ctx.lineTo(x + r * .1, y - r * 1.25); ctx.stroke();
+  ctx.fillStyle = '#34D399'; ctx.beginPath(); ctx.ellipse(x + r * .42, y - r * 1.05, r * .38, r * .18, -.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(x - r * .38, y - r * .38, r * .18, r * .1, -.7, 0, Math.PI * 2); ctx.fill();
+  if (gold) { // two twinkling four-point glints circling the golden apple
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineCap = 'round';
+    for (let k = 0; k < 2; k++) {
+      const a = (REDUCED ? 0 : now / 700) + k * Math.PI, tw = REDUCED ? .7 : Math.max(0, Math.sin(now / 220 + k * 2));
+      const gx = x + Math.cos(a) * r * 1.35, gy = y + Math.sin(a) * r * 1.35, gs = r * .32 * tw;
+      ctx.lineWidth = C * .035; ctx.globalAlpha = tw;
+      ctx.beginPath(); ctx.moveTo(gx - gs, gy); ctx.lineTo(gx + gs, gy); ctx.moveTo(gx, gy - gs); ctx.lineTo(gx, gy + gs); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+// The body as one smooth line, head first: [x, y, distance from head, normal x, normal y], in cells.
+function bodyPath(t) {
+  const n = snake.length, at = (a, b) => [lerp(a[0], b[0], t) + .5, lerp(a[1], b[1], t) + .5];
+  const raw = [at(prev[0], snake[0]), ...snake.slice(1).map(p => [p[0] + .5, p[1] + .5]), at(prev[prev.length - 1], snake[n - 1])];
+  const p = [];
+  const add = (x, y) => {
+    const l = p[p.length - 1], d = l ? Math.hypot(x - l[0], y - l[1]) : 0;
+    if (!l || d > 1e-3) p.push([x, y, l ? l[2] + d : 0, 0, 0]);
+  };
+  add(...raw[0]);
+  for (let i = 1; i < raw.length - 1; i++) { // round every corner with a curve that starts half a cell before it
+    const v = raw[i], cut = q => { const d = Math.hypot(q[0] - v[0], q[1] - v[1]), k = d ? Math.min(.5, d) / d : 0; return [lerp(v[0], q[0], k), lerp(v[1], q[1], k)]; };
+    const a = cut(raw[i - 1]), b = cut(raw[i + 1]);
+    for (let j = 0; j <= 6; j++) { const u = j / 6; add(lerp(lerp(a[0], v[0], u), lerp(v[0], b[0], u), u), lerp(lerp(a[1], v[1], u), lerp(v[1], b[1], u), u)); }
+  }
+  add(...raw[raw.length - 1]);
+  p.forEach((q, i) => {
+    const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    q[3] = -(b[1] - a[1]) / d; q[4] = (b[0] - a[0]) / d;
+  });
+  return p;
+}
+
+const SKIN = { edge: '#33592F', mid: '#619C52', band: '#CDD04F' };
+const DEAD_SKIN = { edge: '#6E2229', mid: '#C9585C', band: '#EDB9A0' };
+
+function drawSnake(t, now) {
+  if (!snake) return;
+  const dead = state === 'over', skin = dead ? DEAD_SKIN : SKIN;
+  const path = bodyPath(t), L = path[path.length - 1][2], taper = Math.min(1.5, L * .7);
+  const half = s => .35 * Math.sin(Math.min(1, Math.max(0, (L - s) / taper)) * Math.PI / 2); // body half-width, narrowing to a pointed tail
+  const point = (s, v) => { // s = cells behind the head, v = -1..1 across the body
+    let lo = 0, hi = path.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; path[m][2] <= s ? lo = m : hi = m; }
+    const a = path[lo], b = path[hi], f = Math.min(1, Math.max(0, (s - a[2]) / (b[2] - a[2] || 1))), w = half(s) * v;
+    return [lerp(a[0], b[0], f) + lerp(a[3], b[3], f) * w, lerp(a[1], b[1], f) + lerp(a[4], b[4], f) * w];
+  };
+  const fill = (pts, style) => { ctx.fillStyle = style; ctx.beginPath(); pts.forEach(q => ctx.lineTo(q[0], q[1])); ctx.closePath(); ctx.fill(); };
+  const strip = (v1, v2, style) => { // a ribbon along the whole body between two positions across it
+    const side = v => path.map(q => { const w = half(q[2]) * v; return [q[0] + q[3] * w, q[1] + q[4] * w]; });
+    fill([...side(v1), ...side(v2).reverse()], style);
+  };
+
+  ctx.save();
+  ctx.scale(C, C); // everything below is measured in cells
+  ctx.lineCap = 'round';
+  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = C * .25; ctx.shadowOffsetY = C * .08;
+  strip(-1, 1, skin.mid);
+  ctx.shadowColor = 'transparent';
+  for (let s = 1.05; s < L - .2; s += 1.3) { // yellow bands, wider in the middle than at the edges
+    const curve = d => [-1, -.6, -.2, .2, .6, 1].map(v => point(s + d * .27 * (1 - .35 * v * v), v));
+    fill([...curve(-1), point(s, 1), ...curve(1).reverse(), point(s, -1)], skin.band);
+  }
+  for (const v of [.4, .55, .7, .85]) for (const sd of [-1, 1]) strip(sd * v, sd, dead ? 'rgba(60,0,10,.17)' : 'rgba(12,40,12,.17)'); // round it off: darker towards both edges
+
+  // Head, in its own frame: +x points forward. It follows the curve of the neck, so it swings through turns.
+  const nk = point(Math.min(.5, L), 0), ang = Math.atan2(path[0][1] - nk[1], path[0][0] - nk[0]);
+  ctx.translate(path[0][0], path[0][1]); ctx.rotate(ang);
+  if (!dead && !REDUCED && (now % 1600) < 220) { // forked tongue, a short flick every 1.6 s
+    const x = .56 + Math.sin((now % 1600) / 220 * Math.PI) * .34;
+    ctx.strokeStyle = '#E5484D'; ctx.lineWidth = .05;
+    ctx.beginPath(); ctx.moveTo(.45, 0); ctx.lineTo(x, 0); ctx.moveTo(x + .1, -.1); ctx.lineTo(x, 0); ctx.lineTo(x + .1, .1); ctx.stroke();
+  }
+  const hg = ctx.createLinearGradient(0, -.56, 0, .56);
+  hg.addColorStop(0, skin.edge); hg.addColorStop(.3, skin.mid); hg.addColorStop(.7, skin.mid); hg.addColorStop(1, skin.edge);
+  ctx.fillStyle = hg;
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = C * .2; ctx.shadowOffsetY = 0;
+  ctx.beginPath(); ctx.moveTo(-.74, -.3); // wide jaw at the back, narrow rounded snout
+  ctx.bezierCurveTo(-.68, -.46, -.52, -.56, -.36, -.54); ctx.bezierCurveTo(-.16, -.5, .14, -.31, .32, -.24); ctx.bezierCurveTo(.48, -.18, .56, -.1, .56, 0);
+  ctx.bezierCurveTo(.56, .1, .48, .18, .32, .24); ctx.bezierCurveTo(.14, .31, -.16, .5, -.36, .54); ctx.bezierCurveTo(-.52, .56, -.68, .46, -.74, .3);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  const back = ctx.createLinearGradient(-.76, 0, -.3, 0); // the jaw falls into shade towards the neck
+  back.addColorStop(0, 'rgba(12,40,12,.4)'); back.addColorStop(1, 'rgba(12,40,12,0)');
+  ctx.fillStyle = back; ctx.fill();
+  ctx.fillStyle = '#10180F';
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(.37, sd * .085, .034, 0, Math.PI * 2); ctx.fill(); } // nostrils
+  const blink = !dead && !REDUCED && now % 3800 < 130;
+  for (const sd of [-1, 1]) { // sleepy eyes: flat ovals, inner ends tilted towards the snout
+    ctx.save(); ctx.translate(-.22, sd * .26); ctx.rotate(Math.atan2(-sd * .94, .34)); // +x now points to the inner end
+    ctx.strokeStyle = '#10180F'; ctx.lineWidth = .045;
+    if (blink) { ctx.beginPath(); ctx.moveTo(-.17, 0); ctx.lineTo(.17, 0); ctx.stroke(); }
+    else {
+      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.ellipse(0, 0, .2, .105, 0, 0, Math.PI * 2); ctx.fill();
+      if (dead) { ctx.beginPath(); ctx.moveTo(-.07, -.07); ctx.lineTo(.07, .07); ctx.moveTo(.07, -.07); ctx.lineTo(-.07, .07); ctx.stroke(); }
+      else { ctx.fillStyle = '#10180F'; ctx.beginPath(); ctx.arc(.04, 0, .06, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawFx(dt) {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const p = fx[i]; p.life -= dt;
+    if (p.life <= 0) { fx.splice(i, 1); continue; }
+    const a = p.life / p.max;
+    if (p.text) {
+      p.y -= dt * C * .0035;
+      ctx.globalAlpha = a; ctx.fillStyle = '#FFE29A'; ctx.font = `900 ${C * p.size}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.fillText(p.text, p.x, p.y);
+    } else {
+      p.vx *= .92; p.vy *= .92; p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = a; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, C * .09 * (.5 + a), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function burst(cell, gold) {
+  if (REDUCED) return;
+  const x = (cell[0] + .5) * C, y = (cell[1] + .5) * C, colors = gold ? ['#FFE29A', '#F6AE2D', '#FFFFFF'] : ['#FF8A9A', '#FFE29A'];
+  for (let i = 0; i < (gold ? 20 : 10); i++) {
+    const a = Math.random() * Math.PI * 2, v = C * (.004 + Math.random() * (gold ? .009 : .006));
+    fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: gold ? 600 : 420, max: gold ? 600 : 420, c: colors[i % colors.length] });
+  }
+  fx.push({ x, y: y - C * .3, text: gold ? `+${GOLD_POINTS}` : '+1', size: gold ? 1 : .7, life: gold ? 900 : 650, max: gold ? 900 : 650 });
+}
+
+/* ---------- loop: fixed steps for the rules, smooth drawing in between ---------- */
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(50, now - lastFrame); lastFrame = now;
+  if (state === 'playing') {
+    if (now - lastTick > interval * 4) lastTick = now - interval; // came back from a long stall: don't fast-forward
+    while (state === 'playing' && now - lastTick >= interval) { lastTick += interval; tick(); }
+  }
+  const t = state === 'playing' ? Math.min(1, Math.max(0, (now - lastTick) / interval)) : 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(bg, 0, 0);
+  drawApple(now); drawSnake(t, now); drawFx(dt);
+  requestAnimationFrame(frame);
+}
+
+function tick() {
+  if (queue.length) dir = queue.shift();
+  prev = snake.map(p => p.slice());
+  const r = step(snake, dir, food);
+  if (r === 'dead') { prev = snake.map(p => p.slice()); return end(false); }
+  if (r === 'ate') {
+    const gold = foodKind === 'gold';
+    score += gold ? GOLD_POINTS : 1; eaten++;
+    $('score').textContent = score; $('level').textContent = levelFor(eaten);
+    const st = $('stat-score'); st.classList.remove('bump', 'gold'); void st.offsetWidth; st.classList.add('bump'); st.classList.toggle('gold', gold);
+    burst(food, gold); gold ? sfx.gold() : sfx.eat(); navigator.vibrate?.(gold ? [20, 40, 20] : 15);
+    interval = speedFor(eaten);
+    food = placeFood();
+    if (!food) return end(true);
+  }
+}
+
+/* ---------- screens ---------- */
+function showOverlay({ eyebrow, title, text, primary, secondary, badge = false }) {
+  $('ov-eyebrow').textContent = eyebrow; $('ov-title').textContent = title; $('ov-text').textContent = text;
+  $('ov-badge').hidden = !badge;
+  $('primary').textContent = primary;
+  $('secondary').hidden = !secondary; if (secondary) $('secondary').textContent = secondary;
+  $('overlay').hidden = false;
+  // replay the pop-in each time
+  const card = document.querySelector('.ov-card'); card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+  $('primary').focus();
+}
+
+function start() {
+  const m = N >> 1;
+  snake = [[m, m], [m - 1, m], [m - 2, m]]; prev = snake.map(p => p.slice());
+  dir = 'right'; queue = []; score = 0; eaten = 0; bag = []; interval = speedFor(0); fx.length = 0;
+  $('score').textContent = 0; $('level').textContent = 1;
+  food = placeFood();
+  $('overlay').hidden = true; state = 'playing';
+  lastTick = performance.now() + 250; // short beat before the first move
+  setPauseButton();
+  sfx.start();
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused'; setPauseButton();
+  showOverlay({ eyebrow: 'Paused', title: 'Paused', text: `Score ${score}. Take a breather.`, primary: 'Resume', secondary: 'Restart' });
+}
+function resume() {
+  if (state !== 'paused') return;
+  $('overlay').hidden = true; state = 'playing'; setPauseButton();
+  lastTick = performance.now() + 250;
+}
+
+function end(won) {
+  state = 'over'; setPauseButton();
+  const newBest = score > best;
+  if (newBest) { best = score; localStorage.setItem('rb_snake_best', best); $('best').textContent = best; }
+  sfx.die(); if (newBest && score) sfx.best();
+  navigator.vibrate?.(won ? [40, 60, 80] : 140);
+  if (!REDUCED) $('stage').animate([
+    { transform: 'translate(0,0)' }, { transform: 'translate(-7px,3px)' }, { transform: 'translate(6px,-4px)' },
+    { transform: 'translate(-4px,2px)' }, { transform: 'translate(2px,-1px)' }, { transform: 'translate(0,0)' },
+  ], { duration: 380, easing: 'ease-out' });
+  setTimeout(() => showOverlay({
+    eyebrow: won ? 'Perfect' : 'Game over', title: won ? 'Board cleared!' : `Score ${score}`,
+    text: newBest && score ? 'That is your best yet.' : `Best ${best}. One more go?`,
+    primary: 'Play again', badge: newBest && score > 0,
+  }), 550);
+}
+
+function setPauseButton() {
+  const b = $('pause');
+  b.disabled = state !== 'playing' && state !== 'paused';
+  b.innerHTML = state === 'paused' ? ICON.play : ICON.pause;
+  b.setAttribute('aria-label', state === 'paused' ? 'Resume' : 'Pause');
+}
+
+$('primary').addEventListener('click', () => state === 'paused' ? resume() : start());
+$('secondary').addEventListener('click', start);
+$('pause').addEventListener('click', () => state === 'paused' ? resume() : pause());
+
+/* ---------- input ---------- */
+function steer(d) { if (state === 'playing') turn(queue, dir, d); }
+
+// On-screen buttons: pointerdown reacts faster than click on phones.
+document.querySelectorAll('.pad button').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('held'); steer(b.dataset.dir); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => b.classList.remove('held'));
+});
+
+// Swipe on the board.
+let sx = null, sy = null;
+canvas.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+canvas.addEventListener('pointermove', e => {
+  if (sx === null) return;
+  const dx = e.clientX - sx, dy = e.clientY - sy;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  sx = e.clientX; sy = e.clientY; // allow a second turn in the same swipe
+});
+addEventListener('pointerup', () => { sx = null; });
+addEventListener('pointercancel', () => { sx = null; });
+
+addEventListener('keydown', e => {
+  const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' }[e.key];
+  if (d) { e.preventDefault(); steer(d); }
+  else if ((e.key === 'p' || e.key === 'P' || e.key === ' ') && (state === 'playing' || state === 'paused') && !e.repeat) {
+    e.preventDefault(); state === 'playing' ? pause() : resume();
+  }
+});
+
+// Pause when the page is hidden (frame closed or phone locked).
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+$('best').textContent = best;
+if (DEMO) document.body.insertAdjacentHTML('afterbegin', '<span class="demo-tag">DEMO</span>');
+renderMute(); setPauseButton();
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

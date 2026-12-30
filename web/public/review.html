@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share your experience</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  label { font-weight: 600; }
+  #steps { padding-left: 1.2em; margin: 0; color: var(--muted); }
+  #steps li + li { margin-top: 4px; }
+  #fallback a { color: var(--brand); font-weight: 600; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Thank you for visiting<span id="place"></span></h1>
+  <p>If you have a minute, you can share your experience on Google. Whatever it was, your honest words help us and other diners.</p>
+
+  <div id="form" hidden>
+    <label for="words">Your words (optional)</label>
+    <textarea id="words" maxlength="2000" placeholder="Write here in your own words"></textarea>
+    <ol id="steps">
+      <li>Tap the button below. Anything you wrote is copied.</li>
+      <li>Google opens. Paste your words there and post.</li>
+    </ol>
+    <p style="margin-top:16px"><button id="go" class="btn-brand btn-block">Open Google reviews</button></p>
+    <p id="fallback" class="muted" hidden></p>
+  </div>
+
+  <p id="msg" class="muted" aria-live="polite"></p>
+</main>
+<script>
+const DEMO = new URLSearchParams(location.search).has('demo');
+const $ = id => document.getElementById(id);
+let reviewUrl = null;
+
+function guestId() {
+  const raw = localStorage.getItem('rb_guest');
+  if (!raw) return null;
+  try { const g = JSON.parse(raw); return typeof g === 'object' && g ? (g.guest_id || g.id || null) : String(g); }
+  catch { return raw; }
+}
+
+async function loadMe() {
+  if (DEMO) return { restaurant: 'Restaurant Bundals', review_url: 'https://www.google.com/search?q=Restaurant+Bundals+reviews' };
+  const g = guestId();
+  const res = await fetch('/api/me', { headers: g ? { 'X-Guest': g } : {} });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not load this page.');
+  return data;
+}
+
+// Synchronous copy keeps the tap's user activation for window.open; Clipboard API is the backup.
+function copy(text) {
+  const t = document.createElement('textarea');
+  t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  t.remove();
+  if (!ok && navigator.clipboard) { navigator.clipboard.writeText(text).catch(() => {}); ok = true; }
+  return ok;
+}
+
+function updateButton() {
+  $('go').textContent = $('words').value.trim() ? 'Copy my words and open Google' : 'Open Google reviews';
+}
+
+$('words').addEventListener('input', updateButton);
+
+$('go').addEventListener('click', () => {
+  const text = $('words').value.trim();
+  const copied = text ? copy(text) : false;
+  const win = window.open(reviewUrl, '_blank'); // no 'noopener' flag: it makes open() return null
+  if (win) win.opener = null;
+  $('msg').textContent = !text ? '' : copied
+    ? 'Your words are copied. On Google, long-press the review box and choose Paste.'
+    : 'Copying did not work. Select your words above and copy them before posting.';
+  if (!win) { // popup blocked: give a plain link the customer can tap
+    $('fallback').hidden = false;
+    $('fallback').innerHTML = 'If Google did not open, tap here: <a target="_blank" rel="noopener"></a>';
+    const a = $('fallback').querySelector('a'); a.href = reviewUrl; a.textContent = 'Open Google reviews';
+  }
+});
+
+loadMe().then(me => {
+  if (me.restaurant) $('place').textContent = ' ' + me.restaurant;
+  reviewUrl = me.review_url;
+  if (reviewUrl && /^https:\/\//.test(reviewUrl)) $('form').hidden = false;
+  else $('msg').textContent = 'We hope to see you again soon.';
+}).catch(e => { $('msg').textContent = e.message; });
+
+if (DEMO) document.body.insertAdjacentHTML('afterbegin', '<span class="demo-tag">DEMO</span>');
+</script>
+</body>
+</html>
