@@ -1,4 +1,5 @@
 // Customer page: opens on the menu after the scan. Also cart, order status, bill, demo payment and games.
+import { createBot } from "./bot.js";
 import "./bubble.js";
 import { cardColours, cardView, miniStamps, walletButton } from "./card.js";
 import { isPolite, starfall, taps } from "./eggs.js";
@@ -41,6 +42,7 @@ const state = {
   offers: [],
   popular: [], // ids of the most-ordered dishes
   gst: null,
+  bot: false, // whether the server can suggest dishes
   filter: NO_FILTER,
   bill: null,
   tab: wantsToPay ? "bill" : here?.t === tableId && here.tab in TABS ? here.tab : "menu",
@@ -65,7 +67,7 @@ async function refresh() {
   next.table.opens_in = opensAt !== null;
   const people = next.me?.people ?? Math.min(next.me?.guests.length ?? 1, 20); // everyone who joined, until somebody picks a number
   const [menu, bill] = await Promise.all([api("/api/menu"), next.me && asGuest(`/api/bill?n=${people}`)]);
-  Object.assign(next, { menu: menu.items, categories: menu.categories, offers: menu.offers, popular: menu.popular, gst: menu.gst, bill });
+  Object.assign(next, { menu: menu.items, categories: menu.categories, offers: menu.offers, popular: menu.popular, gst: menu.gst, bot: menu.bot, bill });
   if (turn !== refreshes) return; // a newer refresh has started, so this answer is old
   Object.assign(state, next);
   await (shown ? show() : transition(show)); // the first time it takes the place of the grey blocks
@@ -163,7 +165,9 @@ function show() {
   if (now === shown) return;
   shown = now;
   localStorage.setItem(HERE, JSON.stringify({ t: tableId, tab: state.tab, at: Date.now() }));
-  draw(app, header(), h("main", { class: "mx-auto max-w-2xl px-4 pt-4 pb-40" }, view()), footer());
+  const hasBot = state.bot && isOrdering() && state.tab === "menu"; // then the last dish needs room above the button
+  draw(app, header(), h("main", { class: `mx-auto max-w-2xl px-4 pt-4 ${hasBot ? "pb-56" : "pb-40"}` }, view()), footer());
+  bot.update(hasBot);
 }
 
 function change(changes) {
@@ -474,10 +478,10 @@ function photo(dish, soldOut) {
 
 const inCart = (dish) => state.cart.filter((line) => line.dish === dish.id).reduce((sum, line) => sum + line.qty, 0);
 
-function openDish(dish) {
+function openDish(dish, wanted = 1) {
   const most = Math.min(20, dish.stock - inCart(dish));
   if (most < 1) return toast(`Your cart already has every ${dish.name} we have left.`);
-  let qty = 1;
+  let qty = Math.min(wanted, most);
   const add = h("button", { class: "btn-main grow px-2" });
   const update = () => {
     const portion = portionPrice(dish, readChoices(form, dish));
@@ -496,7 +500,7 @@ function openDish(dish) {
   h("label", { class: "grid gap-1 font-semibold" }, "Note for the kitchen (optional)",
     h("input", { name: "note", class: "field", maxlength: 100, placeholder: "No onion", autocomplete: "off" })),
   h("div", { class: "sticky -bottom-5 -mx-5 -mb-5 flex items-center gap-3 border-t border-line bg-bg px-5 py-3" },
-    stepper(1, 1, most, setQty), add));
+    stepper(qty, 1, most, setQty), add));
   update();
   const dialog = openDialog(dish.name, form);
 }
@@ -524,6 +528,10 @@ function portionPrice(dish, choices) {
     dish.options.find((g) => g.group === group)?.choices.find((c) => c.name === choice)?.extra_paise ?? 0;
   return choices.reduce((sum, choice) => sum + extra(choice), dishPrice(dish));
 }
+
+/** priceNow with the cheapest of the choices that the guest has to make. */
+const priceFrom = (dish) => less(dish.options.filter((group) => group.required).reduce(
+  (sum, group) => sum + Math.min(...group.choices.map((choice) => choice.extra_paise)), dishPrice(dish)), discount(dish));
 
 function stepper(value, least, most, onchange) {
   const number = h("output", { class: "min-w-8 text-center text-lg font-bold tabular-nums" });
@@ -559,6 +567,7 @@ function addToCart(line) {
   if (same) same.qty += line.qty;
   else state.cart.push(line);
   change({});
+  bot.cheer();
 }
 
 function openCart() {
@@ -867,5 +876,6 @@ function openFrame(title, src, colours = "bg-bg text-ink") {
 
 // Start
 
+const bot = createBot({ state, asGuest, asDiner, openDish, addToCart, inCart, priceFrom, vegMark });
 if (/^\d+$/.test(tableId ?? "")) poll(refresh);
 else draw(app, h("p", { class: "ticket m-4 text-lg font-bold" }, "Scan the QR code on your table to start."));

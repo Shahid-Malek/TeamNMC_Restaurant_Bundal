@@ -4,7 +4,7 @@ import json
 import secrets
 from collections import Counter
 from contextlib import asynccontextmanager
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from typing import Annotated, Literal
 
 import segno
@@ -19,6 +19,7 @@ import config
 import db
 import guard
 import loyalty
+import suggest
 from db import transaction
 from menu_scan import IMAGES, MAX_OFFERS, MAX_PERCENT, MAX_PRICE, read_menu
 from rules import (STATUS, ApiError, all_served, check_limits, check_location, check_special,
@@ -31,6 +32,10 @@ MAX_GUESTS = 40  # in one visit; stops one phone from filling a table with made-
 SCANS_PER_DAY = 10  # each scan can cost money
 MAX_PHOTO = 3_000_000  # bytes; the owner page shrinks photos to well below this
 REOPEN = "+2 minutes"  # from the last payment until the table opens for the next guests
+SUGGESTIONS_PER_GUEST = 10  # in 10 minutes
+SUGGESTIONS_PER_VISIT = 30  # for the whole table, because one phone can join as many guests
+SUGGESTIONS_PER_DAY = 100  # for the whole restaurant. Groq allows as many without a paid plan
+SUGGESTIONS_AT_ONCE = 3
 ISO_TIME = "strftime('%Y-%m-%dT%H:%M:%SZ', o.created_at)"
 
 
@@ -231,6 +236,29 @@ class NewOrder(BaseModel):
     key: text(40) | None = None  # made once for each cart, so that a repeated request is not a second order
 
 
+class SuggestedDish(BaseModel):
+    id: int
+    qty: int = Field(ge=1, le=20)
+
+
+class ChatMessage(BaseModel):
+    role: Literal["guest", "bot"]
+    text: text(suggest.MAX_TEXT)
+    items: list[SuggestedDish] = Field([], max_length=suggest.MAX_DISHES)  # what the bot suggested
+
+
+class Chat(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=6)  # the newest last
+    veg: bool = False  # an earlier message asked for vegetarian food
+    allergy: text(suggest.MAX_TEXT, shortest=0) = ""  # what earlier messages said about allergies
+
+    @model_validator(mode="after")
+    def guest_speaks_last(self):
+        if self.messages[-1].role != "guest":
+            raise ValueError("the last message must be from the guest")
+        return self
+
+
 class Payment(BaseModel):
     n: int = Field(ge=1, le=20)
     method: Literal["upi_demo", "cash"]
@@ -405,7 +433,8 @@ def menu():
         settings = get_settings(con)
         return {"restaurant": settings["name"], "items": [to_item(row) for row in rows],
                 "categories": all_categories(con), "popular": popular_dishes(con), "offers": [offer for offer in all_offers(con) if offer["active"]],
-                "gst": {"mode": settings["gst_mode"], "percent": settings["gst_percent"]}}
+                "gst": {"mode": settings["gst_mode"], "percent": settings["gst_percent"]},
+                "bot": bool(config.CHATBOT_API_KEY)}
 
 
 @app.post("/api/tables/{table_id}/join")
@@ -496,6 +525,48 @@ def reserve_dishes(con, lines):
         take_stock(con, dish, qty)
         dishes[dish_id] = dish
     return dishes
+
+
+asking = BoundedSemaphore(SUGGESTIONS_AT_ONCE)
+
+
+@app.post("/api/suggest")
+def suggest_dishes(body: Chat, x_guest: GuestId = ""):
+    """Ideas from the menu. Nothing is ordered. The AI is asked outside the transaction, or orders would wait for it."""
+    if not config.CHATBOT_API_KEY:
+        raise ApiError(503, "bot_off", "Dish suggestions are switched off")
+    if not asking.acquire(blocking=False):
+        raise ApiError(503, "bot_busy", "Many guests are asking right now. Please try again in a few seconds.")
+    try:
+        with transaction() as con:
+            counted = count_suggestion(con, find_guest(con, x_guest))
+            dishes = con.execute("SELECT * FROM menu_items WHERE active AND stock > 0 ORDER BY id").fetchall()
+            popular = popular_dishes(con)
+        return suggest.suggest(dishes, popular, body.messages, body.veg, body.allergy)
+    except ApiError as error:
+        if error.code == "bot_busy":  # Groq refused at once, so this question used nothing
+            with transaction() as con:
+                con.execute("DELETE FROM suggestions WHERE id = ?", (counted,))
+        raise
+    finally:
+        asking.release()
+
+
+def count_suggestion(con, guest):
+    """Return the id of the new row, or refuse."""
+    session = open_session(con, guest)
+    recent = con.execute("SELECT COUNT(*) FROM suggestions WHERE guest_id = ? AND created_at > datetime('now', '-10 minutes')",
+                         (guest["id"],)).fetchone()[0]
+    if recent >= SUGGESTIONS_PER_GUEST:
+        raise ApiError(429, "bot_too_fast", "You have asked many times in 10 minutes. Wait a little, or ask the staff.")
+    visit = con.execute("SELECT COUNT(*) FROM suggestions JOIN guests ON guests.id = guest_id WHERE session_id = ?",
+                        (session["id"],)).fetchone()[0]
+    if visit >= SUGGESTIONS_PER_VISIT:
+        raise ApiError(429, "bot_limit", "Your table has used all its suggestions. The staff can help you choose.")
+    today = con.execute("SELECT COUNT(*) FROM suggestions WHERE created_at > datetime('now', '-1 day')").fetchone()[0]
+    if today >= SUGGESTIONS_PER_DAY:
+        raise ApiError(429, "bot_limit", "There are no more suggestions today. The staff can help you choose.")
+    return con.execute("INSERT INTO suggestions (guest_id) VALUES (?)", (guest["id"],)).lastrowid
 
 
 @app.post("/api/call")
