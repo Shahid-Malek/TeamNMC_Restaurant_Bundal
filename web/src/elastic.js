@@ -7,10 +7,10 @@ let pull = 0, speed = 0; // how far the finger has gone past the end: down is po
 let side = 1; // the end that it pulls away from: 1 is the top, -1 the end
 let finger = null, last = 0, running = false;
 
-/** What is being pulled: the open sheet, or the page. Nothing while a game or the offers fill the screen. */
+/** What is being pulled: the open sheet, or the page. Nothing while a game or the offers fill the screen, or in the chat, which scrolls inside its sheet. */
 function pulled() {
   const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
-  if (dialog) return dialog.classList.contains("sheet") ? { box: dialog, body: dialog.children[1] } : null;
+  if (dialog) return dialog.matches(".sheet:not(.bot-sheet)") ? { box: dialog, body: dialog.children[1] } : null;
   const body = document.querySelector("main");
   return body && { box: document.scrollingElement, body };
 }

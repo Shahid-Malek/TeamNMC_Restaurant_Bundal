@@ -1,11 +1,12 @@
 // The menu helper: an animated chef above the bottom bar, and a chat that suggests dishes.
 // It lives outside #app, because that is rebuilt every time something at the table changes.
-import { draw, h, money, openDialog, toast } from "./lib.js";
+import { draw, h, money, openDialog, picture, toast } from "./lib.js";
 
 const KEY = "rb_chat";
 const SENT = 6; // messages the server accepts, the newest last
 const KEPT = 20; // messages kept on this phone
 const EXAMPLES = ["Dinner for 4, veg and non-veg", "Something light", "Under ₹500 for 2"];
+const FOLLOW_UPS = ["Make it cheaper", "Less spicy", "Only veg"];
 
 /** The chef in four layers, back to front. styles.css moves them. */
 const chef = () => h("span", { class: "bot", "data-mood": "idle", "aria-hidden": "true" },
@@ -21,6 +22,7 @@ export function createBot(page) {
   let draft = ""; // typed but not sent, kept when the sheet is closed
   let waiting = false, problem = "";
   let log = null; // the messages on screen while the sheet is open
+  let sheet = null;
   let spoken = null; // the newest line, for screen readers
   let lists = []; // repaint the dishes on screen when a price, the stock or the cart changes
   let calmDown;
@@ -63,13 +65,13 @@ export function createBot(page) {
     });
     log = h("div", { class: "bot-log", tabindex: "0", role: "region", "aria-label": "Chat" });
     spoken = h("p", { class: "sr-only", role: "status" });
-    const dialog = openDialog("Menu helper", h("div", { class: "flex min-h-0 grow flex-col" },
+    sheet = openDialog("Menu helper", h("div", { class: "flex min-h-0 grow flex-col" },
       h("div", { class: "bot-stage" }, h("div", { class: "jali" }), chef()),
       log, spoken,
       h("form", { class: "grid gap-2 border-t border-line py-3", onsubmit: send },
         h("div", { class: "flex gap-2" }, input, h("button", { class: "btn-main shrink-0" }, "Send")),
         h("p", { class: "text-sm text-muted" }, "AI ideas. For allergies, ask the staff."))), "sheet bot-sheet");
-    dialog.addEventListener("close", () => { log = null; lists = []; });
+    sheet.addEventListener("close", () => { log = sheet = null; lists = []; });
     paint();
     if (waiting) mood("think");
     else mood("greet", 1800);
@@ -79,10 +81,12 @@ export function createBot(page) {
     if (!log) return;
     lists = [];
     const last = chat.messages.at(-1);
+    sheet.classList.toggle("bot-started", Boolean(last)); // a smaller chef leaves more room for the answer
+    const chips = (texts) => h("div", { class: "flex flex-wrap gap-2" }, texts.map((text) =>
+      h("button", { class: "btn", onclick: page.asDiner(() => say(text)) }, text)));
     draw(log,
       bubble("bot", "Hello! Tell me how many you are and what you feel like. I will suggest dishes from our menu."),
-      !last && h("div", { class: "flex flex-wrap gap-2" }, EXAMPLES.map((text) =>
-        h("button", { class: "btn", onclick: page.asDiner(() => say(text)) }, text))),
+      !last && chips(EXAMPLES),
       ...chat.messages.flatMap((message, n) => [bubble(message.role, message.text), message.items?.length > 0 && dishes(message, n),
         message.ask_staff && h("p", { class: "rounded-card bg-highlight p-3 font-semibold" },
           "I cannot check ingredients. Please ask the staff before you order if you have an allergy or avoid something.")]),
@@ -90,6 +94,7 @@ export function createBot(page) {
       last?.role === "guest" && !waiting && h("div", { class: "grid gap-3 rounded-card border border-danger p-3" },
         h("p", { class: "font-semibold text-danger-text" }, problem || "This message has no answer yet."),
         h("button", { id: "bot-retry", class: "btn", onclick: page.asDiner(ask) }, "Try again")),
+      !waiting && last?.items?.length > 0 && chips(FOLLOW_UPS.filter((text) => !(chat.veg && text === "Only veg"))),
       last && !waiting && h("button", { id: "bot-new", class: "min-h-11 justify-self-center px-3 text-muted underline", onclick: startAgain }, "Start a new chat"));
     spoken.textContent = waiting ? "Thinking…" : last?.role === "guest" ? problem : last?.text ?? "";
     const newest = [...log.querySelectorAll(".bot-says, .guest-says")].at(-1); // show an answer from its first line
@@ -150,6 +155,7 @@ export function createBot(page) {
         h("ul", { class: "divide-y divide-line rounded-card border border-line px-3" }, found.map((item) => row(item, n))),
         found.length > 0 && h("p", { class: "flex justify-between gap-3 px-3 font-bold" },
           h("span", {}, found.some(({ dish }) => needsChoice(dish)) ? "Estimated total, from" : "Estimated total"), h("span", { class: "tabular-nums" }, money(total))),
+        found.length > 1 && allButton(found, n),
         state.gst?.mode === "added" && h("p", { class: "px-3 text-sm text-muted" }, `${state.gst.percent}% GST is added on the bill.`),
         answer.budget && total > answer.budget && h("p", { class: "px-3 font-semibold text-danger-text" },
           `This is ${money(total - answer.budget)} over ${money(answer.budget)}. Leave something out, or ask me for something cheaper.`));
@@ -161,6 +167,18 @@ export function createBot(page) {
 
   const needsChoice = (dish) => dish.options.some((group) => group.required);
 
+  /** Everything that is not in the cart yet, except dishes where the guest has to choose something first. */
+  function allButton(found, n) {
+    const rest = found.filter(({ dish }) => !page.inCart(dish) && dish.stock > 0);
+    const ready = rest.filter(({ dish }) => !needsChoice(dish));
+    const id = `bot-all-${n}`; // the same one, so that the keyboard stays on it
+    if (!rest.length) return h("button", { id, class: "btn-main", onclick: () => { sheet.close(); page.openCart(); } }, "View cart");
+    if (ready.length < 2) return null;
+    return h("button", { id, class: "btn-main", onclick: () => {
+      for (const { dish, qty } of ready) page.addToCart({ dish: dish.id, qty: Math.min(qty, dish.stock), choices: [], note: "" });
+    } }, ready.length === found.length ? "Add all to cart" : `Add ${ready.length} to cart`);
+  }
+
   function row({ dish, qty, reason }, n) {
     const left = dish.stock - page.inCart(dish), choose = needsChoice(dish), inCart = page.inCart(dish);
     const add = () => {
@@ -168,15 +186,15 @@ export function createBot(page) {
       if (choose) return page.openDish(dish, qty);
       page.addToCart({ dish: dish.id, qty: Math.min(qty, left), choices: [], note: "" });
     };
-    return h("li", { class: "flex items-center justify-between gap-3 py-3" },
-      h("div", { class: "grid min-w-0 gap-0.5" },
+    return h("li", { class: `flex items-center gap-3 py-3 ${dish.stock ? "" : "opacity-60"}` },
+      picture(dish.image, "size-16 shrink-0 rounded-xl object-cover max-[22rem]:size-12"),
+      h("div", { class: "grid min-w-0 grow gap-0.5" },
         h("p", { class: "flex items-center gap-2 leading-tight font-semibold" }, page.vegMark(dish), h("span", {}, `${qty} × ${dish.name}`)),
         reason && h("p", { class: "text-sm text-muted wrap-anywhere" }, reason),
         h("p", { class: "tabular-nums" }, choose && "from ", money(qty * page.priceFrom(dish)),
-          inCart > 0 && h("b", { class: "text-ok" }, ` · ${inCart} in cart`))),
-      h("button", { id: `bot-add-${n}-${dish.id}`, class: "btn-main shrink-0", disabled: dish.stock === 0, onclick: add,
-        "aria-label": dish.stock ? `${choose ? "Choose" : "Add"} ${dish.name}` : `${dish.name} is sold out` },
-      !dish.stock ? "Sold out" : choose ? "Choose" : "Add"));
+          !dish.stock ? h("b", { class: "text-danger-text" }, " · Sold out") : inCart > 0 && h("b", { class: "text-ok" }, ` · ${inCart} in cart`))),
+      dish.stock > 0 && h("button", { id: `bot-add-${n}-${dish.id}`, class: "bot-add", onclick: add,
+        "aria-label": `${choose ? "Choose" : "Add"} ${dish.name}` }));
   }
 
   return {

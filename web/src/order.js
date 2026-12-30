@@ -876,6 +876,6 @@ function openFrame(title, src, colours = "bg-bg text-ink") {
 
 // Start
 
-const bot = createBot({ state, asGuest, asDiner, openDish, addToCart, inCart, priceFrom, vegMark });
+const bot = createBot({ state, asGuest, asDiner, openDish, openCart, addToCart, inCart, priceFrom, vegMark });
 if (/^\d+$/.test(tableId ?? "")) poll(refresh);
 else draw(app, h("p", { class: "ticket m-4 text-lg font-bold" }, "Scan the QR code on your table to start."));

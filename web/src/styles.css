@@ -200,7 +200,7 @@
   .bot-eyes { transform-origin: 50% 50.2%; animation: bot-blink 5.3s linear infinite; }
   .bot-shadow { @apply absolute inset-x-[18%] -bottom-[3%] h-[7%] rounded-full bg-panel opacity-40; }
   .bot-dots { @apply absolute -top-[2%] -right-[22%] flex gap-1 opacity-0; }
-  .bot-dots i { @apply size-1.5 rounded-full bg-accent; }
+  .bot-dots i { @apply size-1.5 rounded-full bg-brand; box-shadow: 0 0 0 1.5px var(--bg); }
   .bot[data-mood="greet"] .bot-arm { animation: bot-wave 1.7s ease-in-out; }
   .bot[data-mood="think"] .bot-figure { animation: bot-sway 1.8s ease-in-out infinite alternate; }
   .bot[data-mood="think"] .bot-spoon { animation: bot-stir 0.5s ease-in-out infinite alternate; }
@@ -215,17 +215,23 @@
   .bot[data-mood="happy"] .bot-spoon { animation: bot-lift 0.7s ease-in-out 2; }
 
   /* On the left, because the prices are on the right. --bar is the height of the bottom bar with or without the cart. */
-  .bot-button { @apply fixed bottom-3 left-3 z-[9] grid size-16 place-items-center rounded-full border-2 border-accent bg-brand shadow-lg; margin-left: max(0px, calc(50vw - 27rem)); /* beside the menu on wide screens */ transform: translateY(calc(var(--bar, 0px) * -1)); transition: transform 0.35s var(--ease); view-transition-name: bot; }
+  .bot-button { @apply fixed bottom-3 left-3 z-[9] grid size-16 place-items-center rounded-full border-2 border-bg bg-brand shadow-lg; margin-left: max(0px, calc(50vw - 27rem)); /* beside the menu on wide screens */ transform: translateY(calc(var(--bar, 0px) * -1)); transition: transform 0.35s var(--ease); view-transition-name: bot; }
   .bot-button[hidden] { @apply hidden; }
   .bot-button .bot { @apply absolute bottom-3 h-15; }
-  .bot-label { @apply absolute -bottom-1.5 rounded-full bg-accent px-2 text-xs leading-5 font-bold whitespace-nowrap text-on-accent; }
+  .bot-label { @apply absolute -bottom-1.5 rounded-full bg-ink px-2 text-xs leading-5 font-bold whitespace-nowrap text-bg; }
 
   .bot-sheet { @apply h-[92dvh] flex-col overflow-hidden pb-0 open:flex; }
-  .bot-stage { @apply relative -mx-5 grid shrink-0 justify-items-center overflow-hidden bg-brand pt-4 pb-3; }
-  .bot-stage .jali { @apply opacity-40; }
-  .bot-stage .bot { @apply h-28; }
+  .bot-stage { @apply relative -mx-5 grid shrink-0 justify-items-center overflow-hidden bg-highlight pt-4 pb-3; }
+  .bot-stage .jali { @apply opacity-50; }
+  .bot-stage .bot { @apply h-28; transition: height 0.45s var(--ease); }
+  .bot-stage .bot::before { content: ""; @apply absolute -inset-x-1/4 top-[8%] aspect-square rounded-full bg-brand; } /* the same disc as the button */
+  .bot-started .bot-stage .bot { @apply h-20; }
   @media (max-height: 42rem) { .bot-stage { @apply pt-2 pb-2; } .bot-stage .bot { @apply h-18; } } /* small phones: more room for the chat */
   .bot-log { @apply relative -mx-5 grid min-h-0 grow auto-rows-max gap-3 overflow-y-auto overscroll-contain px-5 py-4; }
+  .bot-add { @apply relative size-11 shrink-0 rounded-full bg-brand text-on-brand hover:bg-brand-hover; transition: transform 0.35s var(--ease); }
+  .bot-add:active { transform: scale(0.92); }
+  .bot-add::before, .bot-add::after { content: ""; @apply absolute top-1/2 left-1/2 h-[2.5px] w-4 rounded bg-current; translate: -50% -50%; }
+  .bot-add::after { rotate: 90deg; }
   .bot-says, .guest-says { @apply w-fit max-w-[88%] rounded-2xl px-4 py-2.5 wrap-anywhere; }
   .bot-says { @apply rounded-bl-sm bg-page; }
   .guest-says { @apply justify-self-end rounded-br-sm bg-brand text-on-brand; }

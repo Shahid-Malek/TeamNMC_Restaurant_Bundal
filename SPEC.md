@@ -220,6 +220,7 @@ Each dish has an `options` list, stored as JSON text:
 - The whole menu is sent with each question: the first 60 characters of a description, and the choices of required options only. Without a paid plan Groq allows about 5 questions a minute with the 12 demo dishes and 2 with 60 dishes. Above about 130 dishes no question fits. `reset-demo` does not reset the 24 hours.
 - The AI is asked outside the database transaction, so orders never wait for it.
 - The chat is kept on the phone (`rb_chat`) and starts again with a new visit.
+- Suggestions show the dish photos. "Add all to cart" leaves out dishes where the guest has to choose something first. After an answer there are quick replies such as "Make it cheaper"; each one counts as a question.
 - The chef in `web/public/bot/` is cut from the team's picture into four layers: spoon arm, body, free arm and eyes.
 - Error codes: `bot_off`, `bot_busy`, `bot_too_fast`, `bot_limit`, `bot_failed`
 
