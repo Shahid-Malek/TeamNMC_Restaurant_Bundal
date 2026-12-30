@@ -1,5 +1,6 @@
-"""Money and menu rules. Nothing here knows about HTTP requests."""
+"""Money, menu and location rules. Nothing here knows about HTTP requests."""
 import json
+from math import asin, cos, radians, sin, sqrt
 
 LOW_STOCK = 5
 
@@ -7,6 +8,28 @@ LOW_STOCK = 5
 class ApiError(Exception):
     def __init__(self, status, code, message):
         self.status, self.code, self.message = status, code, message
+
+
+def location_check_on(settings):
+    """On once the owner has saved the restaurant's place, unless they switched it off."""
+    return bool(settings["gps_on"]) and settings["lat"] is not None and settings["lng"] is not None
+
+
+def check_location(settings, place):
+    if not location_check_on(settings):
+        return
+    if None in (place.lat, place.lng, place.accuracy):
+        raise ApiError(403, "location_needed", "Please share your location to order")
+    away = distance_m(settings["lat"], settings["lng"], place.lat, place.lng)
+    if away - min(place.accuracy, 100) > settings["radius_m"]:
+        raise ApiError(403, "outside", "You seem to be outside the restaurant")
+
+
+def distance_m(lat1, lng1, lat2, lng2):
+    """Metres between two places (haversine formula)."""
+    lat1, lng1, lat2, lng2 = map(radians, (lat1, lng1, lat2, lng2))
+    a = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lng2 - lng1) / 2) ** 2
+    return 2 * 6371000 * asin(sqrt(min(1, a)))
 
 
 def price_portion(dish, picks):

@@ -10,14 +10,15 @@ import segno
 from fastapi import Depends, FastAPI, Header, Query, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.exceptions import HTTPException
 
 import config
 import db
 from db import transaction
-from rules import (ApiError, all_served, best_reward, make_bill, make_revenue, price_portion,
-                   take_stock)
+from rules import (ApiError, all_served, best_reward, check_location, location_check_on, make_bill,
+                   make_revenue, price_portion, take_stock)
 
 PRIZES = (0, 5, 10)
 NEXT_STATUS = {"new": "cooking", "cooking": "ready", "ready": "served"}
@@ -71,10 +72,24 @@ def text(longest, shortest=1):
     return Annotated[str, StringConstraints(strip_whitespace=True, min_length=shortest, max_length=longest)]
 
 
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+Longitude = Annotated[float, Field(ge=-180, le=180)]
+
+
 class Join(BaseModel):
-    name: text(40)
     device_id: text(100)
-    code: str | None = None
+    name: text(40) | None = None
+    lat: Latitude | None = None
+    lng: Longitude | None = None
+    accuracy: Annotated[float, Field(ge=0)] | None = None
+
+
+class SettingsChange(BaseModel):
+    """Only the fields that are sent are changed. The defaults are never saved."""
+    lat: Latitude = 0
+    lng: Longitude = 0
+    radius_m: int = Field(200, ge=10, le=5000)
+    gps_on: bool = True
 
 
 class Choice(BaseModel):
@@ -118,9 +133,9 @@ def get_settings(con):
 
 
 def find_table(con, table_id):
-    """The table with its open session, if any (code is None when closed)."""
+    """The table with its open session, if any (session_id is None when closed)."""
     table = con.execute(
-        "SELECT t.id, t.label, s.id AS session_id, s.code FROM tables t"
+        "SELECT t.id, t.label, s.id AS session_id FROM tables t"
         " LEFT JOIN sessions s ON s.table_id = t.id AND s.closed_at IS NULL WHERE t.id = ?",
         (table_id,)).fetchone()
     if not table:
@@ -172,10 +187,11 @@ def to_item(row):
 def table_public(table_id: int):
     with transaction() as con:
         table, settings = find_table(con, table_id), get_settings(con)
-    is_open = table["code"] is not None
+    is_open = table["session_id"] is not None
     wifi = {"name": settings["wifi_name"], "password": settings["wifi_password"]}
     return {"restaurant": settings["name"], "table": table["label"], "open": is_open,
-            "wifi": wifi if is_open and settings["wifi_name"] else None}
+            "wifi": wifi if is_open and settings["wifi_name"] else None,
+            "location_check": location_check_on(settings)}
 
 
 @app.get("/api/menu")
@@ -187,18 +203,20 @@ def menu():
 
 @app.post("/api/tables/{table_id}/join")
 def join(table_id: int, body: Join):
+    """The page calls this by itself. Guests are "Guest 1", "Guest 2" until they give a name."""
     with transaction() as con:
-        table = find_table(con, table_id)
-        if table["code"] is None:
+        session_id = find_table(con, table_id)["session_id"]
+        if session_id is None:
             raise ApiError(409, "table_closed", "This table is not open yet. Please ask the staff.")
-        if body.code is None:  # Stage 4 checks the location here
-            raise ApiError(403, "outside", "Please enter the 4-digit table code")
-        if body.code.strip() != table["code"]:
-            raise ApiError(403, "bad_code", "That code is not right")
+        joined = con.execute("SELECT 1 FROM guests WHERE session_id = ? AND device_id = ?",
+                             (session_id, body.device_id)).fetchone()
+        if not joined:
+            check_location(get_settings(con), body)
+        number = con.execute("SELECT COUNT(*) + 1 FROM guests WHERE session_id = ?", (session_id,)).fetchone()[0]
         guest = con.execute(
-            "INSERT INTO guests (id, session_id, device_id, name) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT (session_id, device_id) DO UPDATE SET name = excluded.name RETURNING id",
-            (secrets.token_urlsafe(16), table["session_id"], body.device_id, body.name)).fetchone()
+            "INSERT INTO guests (id, session_id, device_id, name) VALUES (?1, ?2, ?3, COALESCE(?4, ?5))"
+            " ON CONFLICT (session_id, device_id) DO UPDATE SET name = COALESCE(?4, name) RETURNING id",
+            (secrets.token_urlsafe(16), session_id, body.device_id, body.name, f"Guest {number}")).fetchone()
         return {"guest_id": guest["id"]}
 
 
@@ -350,19 +368,16 @@ def tables():
     with transaction() as con:
         ids = [row["id"] for row in con.execute("SELECT id FROM tables ORDER BY id")]
         found = [find_table(con, table_id) for table_id in ids]
-    return [{"id": t["id"], "label": t["label"], "open": t["code"] is not None, "code": t["code"]}
-            for t in found]
+    return [{"id": t["id"], "label": t["label"], "open": t["session_id"] is not None} for t in found]
 
 
 @app.post("/api/tables/{table_id}/open", dependencies=STAFF)
 def open_table(table_id: int):
-    """Start a new visit. If the table is already open, return its current code."""
+    """Start a new visit. A table that is already open keeps its guests and orders."""
     with transaction() as con:
-        code = find_table(con, table_id)["code"]
-        if code is None:
-            code = f"{secrets.randbelow(10000):04}"
-            con.execute("INSERT INTO sessions (table_id, code) VALUES (?, ?)", (table_id, code))
-    return {"code": code}
+        if find_table(con, table_id)["session_id"] is None:
+            con.execute("INSERT INTO sessions (table_id) VALUES (?)", (table_id,))
+    return {"ok": True}
 
 
 @app.get("/api/tables/{table_id}/qr.png")
@@ -372,6 +387,26 @@ def table_qr(table_id: int):
     image = io.BytesIO()
     segno.make(f"{config.PUBLIC_URL}/order/?t={table_id}", micro=False).save(image, kind="png", scale=10)
     return Response(image.getvalue(), media_type="image/png")
+
+
+def settings_json(con):
+    settings = dict(get_settings(con))
+    del settings["id"]
+    return settings | {"gps_on": bool(settings["gps_on"])}
+
+
+@app.get("/api/settings", dependencies=STAFF)
+def read_settings():
+    with transaction() as con:
+        return settings_json(con)
+
+
+@app.patch("/api/settings", dependencies=STAFF)
+def change_settings(body: SettingsChange):
+    with transaction() as con:
+        for name, value in body.model_dump(exclude_unset=True).items():
+            con.execute(f"UPDATE settings SET {name} = ?", (value,))  # name comes from SettingsChange
+        return settings_json(con)
 
 
 @app.get("/api/revenue", dependencies=STAFF)
@@ -387,3 +422,10 @@ def reset_demo():
         for table in ("payments", "spins", "calls", "order_items", "orders", "guests", "sessions"):
             con.execute(f"DELETE FROM {table}")
     return {"ok": True}
+
+
+# The built website. Last, so that it never hides an API route.
+
+WEBSITE = config.ROOT / "web" / "dist"
+if WEBSITE.exists():
+    app.mount("/", StaticFiles(directory=WEBSITE, html=True))

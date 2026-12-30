@@ -21,9 +21,9 @@
 ## Decisions the spec leaves open
 | Question | Choice |
 |---|---|
-| Join without a code before Stage 4 | `outside`, so the customer page shows the code box |
+| Guest without a name | "Guest 1", "Guest 2"; the 4-digit code was removed later |
 | Same phone joins twice | Same guest, name updated |
-| Opening an open table | Returns the current code; guests are not thrown out |
+| Opening an open table | Changes nothing; guests are not thrown out |
 | A second payer sends a different `n` | `bill_locked`, so nobody pays an amount they did not see |
 | Which share a payment covers | The lowest unpaid share |
 | Discount with a part paisa | Rounded down |
@@ -33,4 +33,4 @@
 | Times | ISO with `Z`, so browsers do not read them as local time |
 
 ## Not in Stage 1
-Location join, menu scan, publish, menu edits and settings (Stages 3 and 4).
+Menu scan, publish, menu edits and the rest of settings (Stage 3). The location check was added with Stage 2.

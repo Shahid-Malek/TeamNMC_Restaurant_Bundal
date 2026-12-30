@@ -1,0 +1,17 @@
+---
+import "./styles.css";
+const { title } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <link rel="stylesheet" href="/theme.css" />
+  </head>
+  <body>
+    <slot />
+    <noscript>Please turn on JavaScript to use this page.</noscript>
+  </body>
+</html>

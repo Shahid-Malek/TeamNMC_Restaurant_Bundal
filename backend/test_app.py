@@ -35,11 +35,11 @@ def refused(response, code):
 
 
 def open_table(api, table=1):
-    return ok(api.post(f"/api/tables/{table}/open", headers=PIN))["code"]
+    ok(api.post(f"/api/tables/{table}/open", headers=PIN))
 
 
-def join(api, code, name="Asha", table=1):
-    body = {"name": name, "device_id": f"phone-{name}", "code": code}
+def join(api, name="Asha", table=1):
+    body = {"name": name, "device_id": f"phone-{name}"}
     return {"X-Guest": ok(api.post(f"/api/tables/{table}/join", json=body))["guest_id"]}
 
 
@@ -73,7 +73,8 @@ def set_spin(monkeypatch, percent):
 
 @pytest.fixture
 def guest(api):
-    return join(api, open_table(api))
+    open_table(api)
+    return join(api)
 
 
 # Tables, Wi-Fi and joining
@@ -92,22 +93,29 @@ def test_wifi_shows_only_while_table_is_open(api):
     assert set(opened["wifi"]) == {"name", "password"}
 
 
-def test_join_needs_an_open_table_and_the_right_code(api):
-    body = {"name": "Asha", "device_id": "phone", "code": "0000"}
-    refused(api.post("/api/tables/1/join", json=body), "table_closed")
-    wrong = "0000" if open_table(api) != "0000" else "1111"
-    refused(api.post("/api/tables/1/join", json=body | {"code": wrong}), "bad_code")
-    refused(api.post("/api/tables/1/join", json={"name": "Asha", "device_id": "phone"}), "outside")
+def test_join_needs_an_open_table(api):
+    refused(api.post("/api/tables/1/join", json={"device_id": "phone"}), "table_closed")
 
 
-def test_same_phone_joining_twice_is_one_guest(api):
-    code = open_table(api)
-    assert join(api, code) == join(api, code)
-    assert ok(api.get("/api/me", headers=join(api, code)))["guests"] == ["Asha"]
+def test_guests_join_without_typing_anything(api):
+    open_table(api)
+    for phone in ("a", "b", "a"):
+        guest = {"X-Guest": ok(api.post("/api/tables/1/join", json={"device_id": phone}))["guest_id"]}
+    me = ok(api.get("/api/me", headers=guest))
+    assert (me["name"], me["guests"]) == ("Guest 1", ["Guest 1", "Guest 2"])
 
 
-def test_opening_an_open_table_keeps_its_code(api):
-    assert open_table(api) == open_table(api)
+def test_a_name_can_be_added_later_and_is_kept(api):
+    open_table(api)
+    ids = {ok(api.post("/api/tables/1/join", json={"device_id": "a"} | name))["guest_id"]
+           for name in ({}, {"name": "Asha"}, {})}
+    assert len(ids) == 1
+    assert ok(api.get("/api/me", headers={"X-Guest": ids.pop()}))["guests"] == ["Asha"]
+
+
+def test_opening_an_open_table_keeps_its_guests(api, guest):
+    open_table(api)
+    assert ok(api.get("/api/me", headers=guest))["open"] is True
 
 
 def test_staff_calls_need_the_pin(api):
@@ -128,6 +136,55 @@ def test_qr_is_a_public_png(api):
 
 def test_huge_id_is_not_found(api):
     refused(api.get(f"/api/tables/{10 ** 20}/public"), "not_found")
+
+
+# Location check
+
+HERE = {"lat": 23.0, "lng": 72.5}
+
+
+def set_location(api, **more):
+    return ok(api.patch("/api/settings", json=HERE | more, headers=PIN))
+
+
+def join_from(api, metres_north, accuracy=10, device="phone"):
+    place = {"lat": HERE["lat"] + metres_north / 111195, "lng": HERE["lng"], "accuracy": accuracy}
+    return api.post("/api/tables/1/join", json={"device_id": device} | place)
+
+
+def test_location_check_starts_when_the_owner_sets_the_place(api):
+    open_table(api)
+    assert ok(api.get("/api/tables/1/public"))["location_check"] is False
+    ok(api.post("/api/tables/1/join", json={"device_id": "early"}))
+    assert set_location(api)["radius_m"] == 200
+    assert ok(api.get("/api/tables/1/public"))["location_check"] is True
+    refused(api.post("/api/tables/1/join", json={"device_id": "late"}), "location_needed")
+    set_location(api, gps_on=False)
+    ok(api.post("/api/tables/1/join", json={"device_id": "late"}))
+
+
+@pytest.mark.parametrize("metres, accuracy, inside", [
+    (0, 10, True), (190, 0, True), (210, 0, False), (290, 100, True), (310, 5000, False), (50000, 10, False),
+], ids=["at the table", "in range", "too far", "helped by accuracy", "accuracy help stops at 100", "another town"])
+def test_only_phones_near_the_restaurant_can_join(api, metres, accuracy, inside):
+    open_table(api)
+    set_location(api)
+    response = join_from(api, metres, accuracy)
+    ok(response) if inside else refused(response, "outside")
+
+
+def test_a_joined_phone_can_add_a_name_without_location(api):
+    open_table(api)
+    set_location(api)
+    guest_id = ok(join_from(api, 0))["guest_id"]
+    assert ok(api.post("/api/tables/1/join", json={"device_id": "phone", "name": "Asha"}))["guest_id"] == guest_id
+
+
+def test_settings_need_the_pin_and_a_real_place(api):
+    refused(api.get("/api/settings"), "bad_pin")
+    refused(api.patch("/api/settings", json=HERE), "bad_pin")
+    refused(api.patch("/api/settings", json={"lat": 91, "lng": 0}, headers=PIN), "bad_request")
+    refused(api.patch("/api/settings", json={"lat": None}, headers=PIN), "bad_request")
 
 
 # Option prices and bad choices
@@ -168,8 +225,8 @@ def test_bad_quantity_or_long_note_is_refused(api, guest, change):
 # Stock
 
 def test_two_phones_race_for_the_last_portion(api):
-    code = open_table(api)
-    phones = [join(api, code, name) for name in ("Asha", "Ravi")]
+    open_table(api)
+    phones = [join(api, name) for name in ("Asha", "Ravi")]
     set_stock("Dal Makhani", 1)
     with ThreadPoolExecutor() as pool:
         results = list(pool.map(lambda g: order(api, g, name="Dal Makhani"), phones))
@@ -223,8 +280,8 @@ def test_second_spin_is_refused(api, guest):
 
 
 def test_only_the_best_spin_counts(api, monkeypatch):
-    code = open_table(api)
-    asha, ravi = join(api, code), join(api, code, "Ravi")
+    open_table(api)
+    asha, ravi = join(api), join(api, "Ravi")
     for guest, percent in ((asha, 10), (ravi, 5)):
         set_spin(monkeypatch, percent)
         ok(api.post("/api/spin", headers=guest))
@@ -270,7 +327,7 @@ def test_table_closes_after_the_last_share(api, guest):
         refused(call, "table_closed")
     assert ok(api.get("/api/bill", headers=guest))["closed"] is True
     assert ok(api.get("/api/me", headers=guest))["open"] is False
-    assert ok(api.get("/api/tables", headers=PIN))[0] == {"id": 1, "label": "Table 1", "open": False, "code": None}
+    assert ok(api.get("/api/tables", headers=PIN))[0] == {"id": 1, "label": "Table 1", "open": False}
 
 
 # Revenue and reset
@@ -280,7 +337,8 @@ def test_revenue_adds_up(api, guest, monkeypatch):
     ok(api.post("/api/spin", headers=guest))
     serve(api, ok(order(api, guest, FULL, qty=2))["order_id"])
     ok(pay(api, guest))
-    ravi = join(api, open_table(api, 2), "Ravi", table=2)
+    open_table(api, 2)
+    ravi = join(api, "Ravi", table=2)
     serve(api, ok(order(api, ravi, HALF))["order_id"])
     ok(pay(api, ravi, n=2))
     set_stock("Dal Makhani", 2)
@@ -303,4 +361,5 @@ def test_reset_clears_visits_and_keeps_the_menu(api, guest):
     refused(api.get("/api/me", headers=guest), "bad_guest")
     assert len(ok(api.get("/api/menu"))["items"]) == 12
     assert ok(api.get("/api/kitchen", headers=PIN)) == {"orders": [], "calls": []}
-    ok(api.post("/api/spin", headers=join(api, open_table(api))))
+    open_table(api)
+    ok(api.post("/api/spin", headers=join(api)))

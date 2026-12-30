@@ -13,7 +13,6 @@ CREATE TABLE tables (
 CREATE TABLE sessions (
   id INTEGER PRIMARY KEY,
   table_id INTEGER NOT NULL REFERENCES tables(id),
-  code TEXT NOT NULL,
   split_n INTEGER,
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   closed_at TEXT

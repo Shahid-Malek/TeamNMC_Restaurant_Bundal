@@ -1,0 +1,123 @@
+// Shared by all pages: server calls, building elements, dialogs and messages.
+
+/** Make an element. Strings become plain text, never HTML. */
+export function h(tag, props = {}, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (value == null || value === false) continue;
+    if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
+    else element.setAttribute(name, value === true ? "" : value);
+  }
+  element.append(...children.flat().filter((child) => child != null && child !== false));
+  return element;
+}
+
+/** Replace what is on screen, keeping keyboard focus on the element with the same id. */
+export function draw(parent, ...children) {
+  const focused = parent.contains(document.activeElement) && document.activeElement.id;
+  parent.replaceChildren(...children.flat().filter(Boolean));
+  if (focused) document.getElementById(focused)?.focus();
+}
+
+/** Call the server. Failures throw an Error with the message to show and a `code`. */
+export async function api(path, { method = "GET", body, headers = {} } = {}) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: { ...headers, ...(body && { "Content-Type": "application/json" }) },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw failure("offline", "Cannot reach the restaurant. Check your connection.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw failure(data.code, data.error ?? "Something went wrong. Please try again.");
+  return data;
+}
+
+/** Ask the phone where it is. Browsers only allow this on https links and localhost. */
+export function findLocation() {
+  return new Promise((resolve, reject) => {
+    if (!isSecureContext || !navigator.geolocation) {
+      return reject(failure("no_location", "This link cannot check your location"));
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy }),
+      (error) => reject(error.code === error.PERMISSION_DENIED
+        ? failure("location_denied", "Location is turned off for this page")
+        : failure("no_location", "Your phone could not find its location")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
+
+function failure(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+/** Run now and then every 2 seconds. */
+export async function poll(task) {
+  let failed = false;
+  for (;;) {
+    try {
+      await task();
+      failed = false;
+    } catch (error) {
+      if (!failed) toast(error.message); // say it once, not every 2 seconds
+      failed = true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+
+/** Run a click handler once at a time and show its error, if any. */
+export function once(task) {
+  return async (event) => {
+    event.preventDefault();
+    const button = event.submitter ?? event.currentTarget;
+    if (button.disabled) return;
+    button.disabled = true;
+    document.getElementById("toast")?.remove();
+    try {
+      await task(event);
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+export function toast(message) {
+  document.getElementById("toast")?.remove();
+  const box = h("p", {
+    id: "toast", role: "alert",
+    class: "fixed inset-x-4 top-4 z-50 mx-auto max-w-md rounded-card bg-ink p-4 text-center font-semibold text-bg shadow-lg",
+  }, message);
+  // An open dialog covers the page, so the message has to go inside it.
+  ([...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body).append(box);
+  setTimeout(() => box.remove(), 4000);
+}
+
+export function openDialog(title, content, style = "sheet") {
+  const dialog = h("dialog", { class: style, "aria-label": title, onclose: () => dialog.remove() },
+    h("div", { class: "mb-4 flex items-center justify-between gap-4" },
+      h("h2", { class: "text-xl font-bold" }, title),
+      h("button", { type: "button", class: "btn shrink-0", onclick: () => dialog.close() }, "Close")),
+    content);
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+export const money = (paise) => rupees.format(paise / 100);
+
+/** Choices and note under a dish, as the kitchen, order and cart all show them. */
+export function details(item) {
+  return [
+    item.choices.length > 0 && h("p", { class: "font-bold" }, item.choices.join(", ")),
+    item.note && h("p", { class: "font-bold wrap-anywhere" }, `Note: ${item.note}`),
+  ];
+}

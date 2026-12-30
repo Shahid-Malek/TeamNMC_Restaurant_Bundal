@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/* Used until /theme.css loads. :where() lets that file always win. */
+:where(:root) {
+  --bg: #ffffff; --ink: #1b1b1f; --muted: #5f6068; --line: #e4e4e8;
+  --brand: #c81e3a; --on-brand: #ffffff;
+  --accent: #f6ae2d; --on-accent: #1b1b1f;
+  --ok: #1e7d4f; --radius: 12px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-counter: color-mix(in srgb, var(--ink) 6%, var(--bg));
+  --radius-card: var(--radius);
+  --font-sans: var(--font);
+}
+
+@layer base {
+  body { @apply bg-counter text-ink font-sans; }
+  button, summary, label:has(input) { @apply cursor-pointer; }
+  button:disabled { @apply cursor-not-allowed; }
+  :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+}
+
+@layer components {
+  .btn, .btn-main { @apply min-h-11 rounded-card border border-line bg-bg px-4 font-semibold disabled:opacity-50; }
+  .btn-main { @apply border-brand bg-brand text-on-brand; }
+  .field { @apply min-h-12 w-full rounded-card border border-muted bg-bg px-3 text-base; }
+  .sheet { @apply fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-bg p-5 text-ink sm:bottom-auto sm:top-[8vh] sm:max-h-[84vh] sm:rounded-2xl; }
+
+  /* The paper kitchen ticket: the same object for the customer, the kitchen and the bill. */
+  .ticket { @apply relative mb-6 bg-bg p-4; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.2)); }
+  .ticket::after {
+    content: ""; position: absolute; inset: 100% 0 auto; height: 7px;
+    background:
+      linear-gradient(to bottom right, var(--bg) 50%, transparent 51%) 0 0 / 14px 7px,
+      linear-gradient(to bottom left, var(--bg) 50%, transparent 51%) 0 0 / 14px 7px;
+  }
+
+  .veg, .nonveg { @apply inline-grid size-4 shrink-0 place-items-center border-2; color: var(--ok); border-color: currentColor; }
+  .nonveg { color: #8a3b12; }
+  .veg::after, .nonveg::after { content: ""; @apply size-2 rounded-full bg-current; }
+  .nonveg::after { @apply rounded-none; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+}

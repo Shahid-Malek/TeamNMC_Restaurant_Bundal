@@ -9,7 +9,8 @@ A restaurant photographs its paper menu and gets a working table-ordering websit
 1. Menu photo -> AI draft of dishes -> owner checks and edits -> publish
 2. QR code for each table
 3. Wi-Fi name and password in a corner as soon as the table QR is scanned
-4. Location check when joining, with a 4-digit table code as fallback
+4. No code and no form: scanning the QR of an open table opens the menu
+   - Location check: only phones near the restaurant can order. The phone asks once, at the first order
 5. Dish customisation: size, spice, extras and a short note
 6. Order, kitchen screen, live order status
 7. Portion stock: each order lowers it, 0 left disables the dish
@@ -78,7 +79,8 @@ Person B never edits `backend/` or `web/src/`. Everything in `web/public/` is co
 ## Rules
 - Money is always whole paise (integer). Show it with `Intl.NumberFormat('en-IN', {style:'currency', currency:'INR'})`. Menu prices include tax.
 - Order status moves only in this order: `new` -> `cooking` -> `ready` -> `served`
-- Staff open a table before anyone can join. Opening creates a new session and a new 4-digit code.
+- Staff open a table before anyone can join. Opening creates a new session.
+- The page joins by itself: right after the scan, or with the location at the first order when the location check is on. Guests are "Guest 1", "Guest 2" until they type a name in the cart, which is optional.
 - Orders go straight to the kitchen.
 - The server works out every price from the database, including extras. It never trusts a price from the browser.
 - The server picks the wheel result. Prizes: 0, 5 or 10 percent off.
@@ -142,7 +144,6 @@ CREATE TABLE tables (
 CREATE TABLE sessions (
   id INTEGER PRIMARY KEY,
   table_id INTEGER NOT NULL REFERENCES tables(id),
-  code TEXT NOT NULL,
   split_n INTEGER,
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   closed_at TEXT
@@ -215,9 +216,9 @@ Errors always look like `{"error": "message a person can read", "code": "short_c
 ### Before joining
 | Call | Send | Get back |
 |---|---|---|
-| `GET /api/tables/{id}/public` | | `{"restaurant","table","open","wifi":{"name","password"} or null}` |
+| `GET /api/tables/{id}/public` | | `{"restaurant","table","open","wifi":{"name","password"} or null,"location_check":true}` |
 | `GET /api/menu` | | `{"restaurant","items":[Item]}` |
-| `POST /api/tables/{id}/join` | `{"name","device_id","lat","lng","accuracy"}` or `{"name","device_id","code"}` | `{"guest_id"}` |
+| `POST /api/tables/{id}/join` | `{"device_id"}`, plus `"name"` to set or change it, plus `"lat","lng","accuracy"` when `location_check` is true | `{"guest_id"}` |
 
 ### Customer
 After joining, send the header `X-Guest: <guest_id>`.
@@ -239,8 +240,8 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 | `GET /api/kitchen` | | `{"orders":[KitchenOrder],"calls":[{"id","table"}]}` |
 | `PATCH /api/orders/{id}` | `{"status":"cooking"}` | `{"ok":true}` |
 | `POST /api/calls/{id}/done` | | `{"ok":true}` |
-| `GET /api/tables` | | `[{"id","label","open","code"}]` |
-| `POST /api/tables/{id}/open` | | `{"code":"4821"}` |
+| `GET /api/tables` | | `[{"id","label","open"}]` |
+| `POST /api/tables/{id}/open` | | `{"ok":true}` |
 | `GET /api/tables/{id}/qr.png` | public, no PIN | PNG image |
 | `POST /api/menu/scan` | form file `photo` | `{"items":[Item without id]}`, nothing saved |
 | `POST /api/menu/publish` | `{"items":[...]}` | `{"count":18}`, replaces the active menu |
@@ -263,12 +264,14 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 `is_veg` is `null` when unknown, and then no veg or non-veg mark is shown.
 
 ### Error codes the customer page must handle
-`table_closed`, `outside` (show the code box), `bad_code`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bad_guest`
+`table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bad_guest`
 
 ## Location check
+- It keeps people outside the restaurant from ordering. It is off until the owner saves the location, and the owner can switch it off.
+- The menu, Wi-Fi label and other games work without it. Ordering, calling a waiter, orders, bill and wheel need it once per visit.
 - The owner presses "Use my current location" on a phone at the venue. Radius starts at 200 m.
 - Allow the join when `distance - min(accuracy, 100) <= radius_m`.
-- If location is refused, unavailable or outside, show the 4-digit code box. Never leave the customer stuck.
+- If location is refused, unavailable or outside, the phone cannot order. It explains why, and staff can order from their own phone with the same QR.
 - Phones allow location only on an `https` link or `localhost`.
 - Location can be faked and is weak indoors. The staff-opened table is the real protection.
 
@@ -300,4 +303,5 @@ If late, drop in this order: reaction time, snake, location check, revenue estim
 5. A second spin on the same phone is refused
 6. 100000 paise split by 3 gives 33334, 33333, 33333
 7. After the last share is paid, ordering on the old link is refused and Received matches the bill
-8. Refusing location shows the code box, and the code works
+8. Scanning an open table's QR shows the menu at once, with nothing to type
+9. With the location check on, a phone outside or refusing location cannot order, and a phone inside can
