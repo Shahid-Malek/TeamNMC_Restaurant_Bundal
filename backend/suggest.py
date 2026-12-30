@@ -24,7 +24,8 @@ PROMPT = """You help guests of a restaurant choose from its menu. Answer in JSON
 - plan is at most 25 English words, only for you: the veg main, the meat main, bread or rice, then the extras, each with its number of
   portions, and the sum. items must follow the plan.
 - Choose only dishes from MENU, by id. A dish that is not in MENU does not exist here.
-- message is one or two short, friendly sentences in the language and script of the guest. Say what you assumed, such as the
+- message is one or two short, friendly sentences in the language and script of the guest's newest message: English for English,
+  Hindi only for Hindi. Say what you assumed, such as the
   number of people. Do not list dishes or prices in it: the page shows them below. Do not offer changes.
 - reason is 2 to 6 simple words in the same language about that dish, only from what MENU says. Call a dish popular,
   recommended or special only if its marks say so.
@@ -191,14 +192,20 @@ def price_from(dish):
 
 
 def fit_budget(items, dishes, most):
-    """The AI adds up badly. Take portions off from the end, where the extras are, and keep at least one dish."""
-    total = sum(price_from(dishes[item["id"]]) * item["qty"] for item in items.values())
-    for item in reversed(list(items.values())):
-        while total > most and (item["qty"] > 1 or len(items) > 1) and item["id"] in items:
-            total -= price_from(dishes[item["id"]])
-            item["qty"] -= 1
-            if not item["qty"]:
-                del items[item["id"]]
+    """The AI adds up badly. Keep one portion of each dish that fits, in its order, then as many more as fit. At least one dish stays."""
+    wanted, left, first = {number: item["qty"] for number, item in items.items()}, most, next(iter(items), None)
+    for item in items.values():
+        item["qty"] = 0
+    for portions in range(max(wanted.values(), default=0)):
+        for number, item in items.items():
+            price = price_from(dishes[number])
+            if item["qty"] == portions < wanted[number] and price <= left:
+                item["qty"] += 1
+                left -= price
+    if first and left == most:
+        items[first]["qty"] = 1
+    for number in [number for number, item in items.items() if not item["qty"]]:
+        del items[number]
 
 
 def no_claims(text):

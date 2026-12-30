@@ -152,11 +152,17 @@ def test_a_budget_counts_only_if_the_guest_wrote_it(api, guest, ai, text, budget
 
 @pytest.mark.parametrize("budget, left", [
     (600, [("Paneer Tikka", 1), ("Chicken Biryani", 1), ("Butter Naan", 2)]), (550, [("Paneer Tikka", 1), ("Chicken Biryani", 1), ("Butter Naan", 1)]),
-    (500, [("Paneer Tikka", 1), ("Chicken Biryani", 1)]), (100, [("Paneer Tikka", 1)])])
+    (500, [("Paneer Tikka", 1), ("Chicken Biryani", 1)]), (100, [("Butter Naan", 1)]), (50, [("Paneer Tikka", 1)])])
 def test_a_list_over_the_budget_is_made_shorter(api, guest, ai, budget, left):
     ai.reply |= {"budget": budget, "items": picks(api, "Paneer Tikka", "Chicken Biryani") + picks(api, "Butter Naan", qty=2)}
     answer = ok(ask(api, guest, f"Under ₹{budget} for 2"))
     assert list(zip(names(api, answer), [item["qty"] for item in answer["items"]])) == left
+
+
+def test_a_dish_that_is_too_expensive_makes_room_for_the_next_ones(api, guest, ai):
+    ai.reply |= {"budget": 500, "items": picks(api, "Paneer Tikka") + picks(api, "Chicken Burger", "Chicken Biryani") + picks(api, "Butter Naan", qty=2)}
+    answer = ok(ask(api, guest, "Under ₹500 for 2"))  # 220 + 210 + 60; the biryani and the second naan do not fit
+    assert list(zip(names(api, answer), [item["qty"] for item in answer["items"]])) == [("Paneer Tikka", 1), ("Chicken Burger", 1), ("Butter Naan", 1)]
 
 
 def test_the_budget_counts_a_size_that_costs_extra(api, guest, ai):
