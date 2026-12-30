@@ -14,7 +14,8 @@
   @keyframes bumpgold { 40% { transform: scale(1.5); color: var(--accent); } }
 
   .stage {
-    position: relative; width: min(92vw, 380px, 48dvh); aspect-ratio: 1; margin: 0 auto;
+    position: relative; width: min(92vw, 380px, max(230px, 100dvh - 356px)); /* 356px = everything but the board, so the arrows stay on screen */
+    aspect-ratio: 1; margin: 0 auto;
     border-radius: 20px; padding: 6px;
     background: linear-gradient(160deg, #2A2E36, #15171B 70%);
     border: 1px solid var(--line);

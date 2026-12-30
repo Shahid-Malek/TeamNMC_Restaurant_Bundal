@@ -6,26 +6,30 @@
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-/* Shared base for the games and review pages. */
-*, *::before, *::after { box-sizing: border-box; }
-[hidden] { display: none !important; } /* button/flex display rules must not un-hide */
+/* Shared base for the games and review pages only.
+   The app pages load this file too, for the colours above. Their Tailwind styles sit in cascade layers,
+   which lose to any plain rule here, so every rule needs <body class="arcade"> or <body class="page">.
+   :where() adds no weight to the selector. */
+:where(.arcade, .page) *, :where(.arcade, .page) *::before, :where(.arcade, .page) *::after { box-sizing: border-box; }
+:where(.arcade, .page) [hidden] { display: none !important; } /* button/flex display rules must not un-hide */
 html { -webkit-text-size-adjust: 100%; }
-body {
+body:where(.arcade, .page) {
   margin: 0; min-height: 100dvh;
   background: var(--bg); color: var(--ink);
   font: 16px/1.45 var(--font);
   -webkit-tap-highlight-color: transparent;
 }
-main { max-width: 480px; margin: 0 auto; padding: 36px 16px 16px; /* top room for .demo-tag */ display: flex; flex-direction: column; gap: 16px; }
-h1 { font-size: 1.5rem; margin: 0; line-height: 1.2; }
-h2 { font-size: 1.15rem; margin: 0; }
-p { margin: 0; }
-.muted { color: var(--muted); font-size: .9rem; }
-.center { text-align: center; }
+:where(.arcade, .page) main { max-width: 480px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+:where(.arcade, .page) .demo-tag ~ main { padding-top: 36px; } /* room for the tag */
+:where(.arcade, .page) h1 { font-size: 1.5rem; margin: 0; line-height: 1.2; }
+:where(.arcade, .page) h2 { font-size: 1.15rem; margin: 0; }
+:where(.arcade, .page) p { margin: 0; }
+:where(.arcade, .page) .muted { color: var(--muted); font-size: .9rem; }
+:where(.arcade, .page) .center { text-align: center; }
 
-.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+:where(.arcade, .page) .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 
-button, .btn {
+:where(.arcade, .page) button, :where(.arcade, .page) .btn {
   font: inherit; font-weight: 600; cursor: pointer;
   min-height: 48px; padding: 0 20px; /* 48px = comfortable touch target */
   border: 1px solid var(--line); border-radius: var(--radius);
@@ -33,35 +37,35 @@ button, .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   text-decoration: none; touch-action: manipulation; user-select: none;
 }
-button:active, .btn:active { transform: scale(.97); }
-button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
-.btn-brand { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
-.btn-accent { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.btn-block { width: 100%; }
-.row { display: flex; gap: 8px; flex-wrap: wrap; }
-.row > * { flex: 1; }
+:where(.arcade, .page) button:active, :where(.arcade, .page) .btn:active { transform: scale(.97); }
+:where(.arcade, .page) button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+:where(.arcade, .page) .btn-brand { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+:where(.arcade, .page) .btn-accent { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+:where(.arcade, .page) .btn-block { width: 100%; }
+:where(.arcade, .page) .row { display: flex; gap: 8px; flex-wrap: wrap; }
+:where(.arcade, .page) .row > * { flex: 1; }
 
-textarea, input {
+:where(.arcade, .page) textarea, :where(.arcade, .page) input {
   font: inherit; color: var(--ink); background: var(--bg);
   width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius);
 }
-textarea { min-height: 120px; resize: vertical; }
+:where(.arcade, .page) textarea { min-height: 120px; resize: vertical; }
 
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+:where(.arcade, .page) :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.toast {
+:where(.arcade, .page) .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
   background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: var(--radius);
   max-width: calc(100% - 32px); text-align: center;
 }
-.demo-tag {
+:where(.arcade, .page) .demo-tag {
   position: fixed; top: 8px; left: 8px; z-index: 10;
   background: var(--accent); color: var(--on-accent);
   font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  :where(.arcade, .page) *, :where(.arcade, .page) *::before, :where(.arcade, .page) *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
 /* ==========================================================================
