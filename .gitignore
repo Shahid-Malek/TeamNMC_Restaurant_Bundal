@@ -1,4 +1,6 @@
 .env
+backend/pass_certs/*
+!backend/pass_certs/README.md
 .venv/
 __pycache__/
 .pytest_cache/

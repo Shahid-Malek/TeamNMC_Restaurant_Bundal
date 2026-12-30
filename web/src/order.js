@@ -1,4 +1,5 @@
 // Customer page: opens on the menu after the scan. Also cart, order status, bill, demo payment and games.
+import { cardView, miniStamps, walletButton } from "./card.js";
 import { api, details, draw, findLocation, h, money, once, openDialog, poll, toast, transition } from "./lib.js";
 import { offerStrip, openOffers, welcome } from "./order-offers.js";
 import { dishPrice, less, percentOff, priceTag } from "./prices.js";
@@ -49,6 +50,7 @@ async function refresh() {
   const turn = ++refreshes;
   const next = { table: await api(`/api/tables/${tableId}/public`) };
   next.me = await loadMe(next.table);
+  await attachCard(next.me);
   const people = state.people ?? Math.min(next.me?.guests.length ?? 1, 20);
   const [menu, bill] = await Promise.all([api("/api/menu"), next.me && asGuest(`/api/bill?n=${people}`)]);
   Object.assign(next, { menu: menu.items, offers: menu.offers, popular: menu.popular, gst: menu.gst, bill });
@@ -85,6 +87,16 @@ async function loadMe(table) {
   if (!table.open || table.location_check) return null;
   await join();
   return asGuest("/api/me");
+}
+
+/** A phone that already has a loyalty card brings it to every visit. */
+async function attachCard(me) {
+  const card = localStorage.getItem("rb_card");
+  if (!card || me?.loyalty_percent == null || me.card) return;
+  me.card = await takeCard().catch((error) => {
+    if (error.code === "bad_card") localStorage.removeItem("rb_card");
+    return null;
+  });
 }
 
 /** Join this table, or change this phone's name if it already has. */
@@ -254,7 +266,7 @@ function menuView() {
   return [
     hero(),
     sections.length > 1 && sectionNav(sections.map(([title]) => title)),
-    offerStrip(state.offers, reward(), spent(), () => openOffers(state.offers, specials(), openDish)),
+    offerStrip(state, reward(), spent(), () => openOffers(state.offers, specials(), openDish), openCard),
     filters(),
     ...sections.map(([title, dishes], n) => h("section", { id: `section-${n}`, class: `mb-10 ${dishes === today ? "rounded-card bg-highlight px-4 pt-5 pb-1" : ""}` },
       h("h2", { class: "title mb-1" }, title),
@@ -552,7 +564,7 @@ function billView() {
   const { bill } = state;
   if (!bill) return confirmView();
   if (!bill.items.length) return empty("Your bill is empty", "Open the menu", "menu");
-  return [billTicket(bill), splitPanel(bill)];
+  return [billTicket(bill), cardPanel(), splitPanel(bill)];
 }
 
 function billTicket(bill) {
@@ -595,6 +607,7 @@ function splitPanel(bill) {
 function openPayment(bill, share) {
   const content = h("div", { class: "grid gap-4" });
   const dialog = openDialog("Pay your share", content);
+  const loyalty = state.me.loyalty_percent != null, before = state.me.card?.stamps;
   const pay = async (method) => {
     // Lock both buttons: a second request would pay a second share.
     content.querySelectorAll("button").forEach((button) => { button.disabled = true; });
@@ -604,6 +617,8 @@ function openPayment(bill, share) {
       draw(content,
         h("p", { class: "text-lg" }, `${money(mine.amount_paise)} is marked as paid. Demo payment, no money moves.`),
         reviewButton());
+      // The card waits until this sheet is closed, so that no reward is shown next to the review button.
+      if (loyalty) dialog.addEventListener("close", () => openCard(before));
     } catch (error) {
       if (["bill_changed", "share_paid"].includes(error.code)) dialog.close();
       toast(error.message);
@@ -628,7 +643,7 @@ function paidView() {
     h("section", { class: "ticket mt-6 grid gap-4" },
       h("h2", { class: "title" }, "All paid. Thank you."), reviewButton()),
     h("details", { id: "paid-bill" },
-      h("summary", { class: "min-h-11 py-3 font-semibold" }, "Show the paid bill"), billTicket(state.bill)),
+      h("summary", { class: "min-h-11 py-3 font-semibold" }, "Show the paid bill"), billTicket(state.bill), cardPanel()),
     state.table.open && h("button", { id: "again", class: "btn mt-6 w-full", onclick: once(orderAgain) }, "Start a new order"),
   ];
 }
@@ -638,6 +653,67 @@ async function orderAgain() {
   localStorage.removeItem("rb_guest");
   change({ guest: null, people: null, tab: "menu", cart: [] });
   await refresh();
+}
+
+// Loyalty card
+
+async function takeCard() {
+  const card = await asGuest("/api/card", { method: "POST", body: { card: localStorage.getItem("rb_card") } });
+  localStorage.setItem("rb_card", card.id);
+  return card;
+}
+
+/** One line on the bill that opens the card. */
+function cardPanel() {
+  const { loyalty_percent: percent, card } = state.me;
+  if (percent == null) return null;
+  return h("button", { id: "card", class: "card-line", onclick: once(() => openCard()) },
+    h("span", { class: "grid text-left" },
+      h("span", { class: "font-display text-xl" }, "Loyalty card"),
+      h("span", { class: "text-highlight" }, !card ? `${percent}% off after 8 visits` : card.full ? `${percent}% off is ready` : `${card.stamps} of ${card.needed} visits`)),
+    miniStamps(card?.stamps ?? 0));
+}
+
+/** The card, or an invitation to start one. `before` is the number of stamps before paying, so that a new one is pressed in. */
+async function openCard(before) {
+  const { loyalty_percent: percent, card: known, restaurant } = state.me;
+  const content = h("div", { class: "grid gap-4" });
+  const dialog = openDialog("Loyalty card", content);
+  const start = async () => {
+    const card = await takeCard();
+    paint(card, before ?? (known ? card.stamps : 0));
+    refresh().catch(() => {});
+  };
+  const paint = (card, from) => {
+    const isOpen = isOrdering() && !state.bill?.locked;
+    draw(content, cardView(card, from),
+      h("p", { class: "text-center text-lg", role: "status" }, !card.full ? `You get one stamp for every visit you pay for here. ${card.needed} stamps take ${card.percent}% off one bill.`
+        : isOpen ? `Your card is full. Take ${card.percent}% off this table's bill, or keep it for another visit.`
+          : `Your card is full. Take ${card.percent}% off on your next visit, before anybody pays.`),
+      card.full && isOpen && h("button", { class: "btn-main", onclick: () => confirmReward(card, dialog) }, `Use ${card.percent}% off now`),
+      walletButton(card));
+  };
+  if (known) return start().catch((error) => { dialog.close(); toast(error.message); });
+  draw(content, cardView({ restaurant, stamps: 0, needed: 8 }),
+    h("p", { class: "text-center text-lg" }, `Get one stamp for every visit you pay for here. 8 stamps take ${percent}% off one bill.`),
+    h("button", { class: "btn-main", onclick: once(start) }, "Start my card"),
+    h("p", { class: "text-center text-sm text-muted" }, "Free. We do not ask for a phone number or an email."));
+}
+
+function confirmReward(card, parent) {
+  const use = async () => {
+    await asGuest("/api/card/reward", { method: "POST" });
+    dialog.close();
+    parent.close();
+    await refresh();
+    goTo("bill");
+    toast(`${card.percent}% off is on this table's bill.`);
+  };
+  const dialog = openDialog(`Use ${card.percent}% off now?`, h("div", { class: "grid gap-3" },
+    h("p", { class: "text-lg" }, `This takes ${card.needed} stamps off your card. It cannot be undone.`),
+    h("p", { class: "text-muted" }, "Discounts do not add up. Each dish gets the biggest one."),
+    h("button", { class: "btn-main", onclick: once(use) }, "Yes, use it"),
+    h("button", { class: "btn", onclick: () => dialog.close() }, "Keep my stamps")));
 }
 
 // Games and review page (separate files in web/public)

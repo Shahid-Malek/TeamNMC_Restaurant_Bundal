@@ -102,9 +102,11 @@ def split(total, n):
     return [share + (i < left) for i in range(n)]
 
 
-def best_reward(con, session_id):
-    return con.execute("SELECT COALESCE(MAX(percent), 0) FROM spins WHERE session_id = ?",
-                       (session_id,)).fetchone()[0]
+def table_discount(con, session_id):
+    """(name, percent) of the biggest discount for the whole table: its best spin or a loyalty reward."""
+    return tuple(con.execute("SELECT 'Wheel discount', percent FROM spins WHERE session_id = ?1"
+                             " UNION ALL SELECT 'Loyalty reward', percent FROM rewards WHERE session_id = ?1"
+                             " ORDER BY percent DESC LIMIT 1", (session_id,)).fetchone() or ("", 0))
 
 
 def bill_lines(con, session_id):
@@ -122,17 +124,17 @@ def all_served(con, session_id):
 
 
 def find_discounts(con, session_id, subtotal):
-    """The spin or the best offer, whichever is bigger for each dish. They never add up."""
+    """The table's own discount or the best offer, whichever is bigger for each dish. They never add up."""
     offers = con.execute("SELECT title, percent, category FROM offers WHERE active AND percent AND min_paise <= ?"
                          " ORDER BY id", (subtotal,)).fetchall()
-    spin = ("Wheel discount", best_reward(con, session_id))
+    own = table_discount(con, session_id)
     saved = Counter()
     for dish in con.execute(
             "SELECT i.price_paise, i.qty, m.category FROM order_items i JOIN orders o ON o.id = i.order_id"
             " JOIN menu_items m ON m.id = i.menu_item_id WHERE o.session_id = ? AND o.cancel_reason IS NULL", (session_id,)):
         fitting = [(o["title"], o["percent"]) for o in offers
                    if o["category"] is None or o["category"].casefold() == dish["category"].casefold()]
-        name, percent = max([spin, *fitting], key=lambda discount: discount[1])
+        name, percent = max([own, *fitting], key=lambda discount: discount[1])
         saved[name] += dish["qty"] * (dish["price_paise"] * percent // 100)
     return [{"name": name, "amount_paise": amount} for name, amount in saved.items() if amount]
 

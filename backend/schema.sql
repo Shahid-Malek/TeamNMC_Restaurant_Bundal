@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS settings (
   max_portions INTEGER NOT NULL DEFAULT 30,
   max_orders INTEGER NOT NULL DEFAULT 5,
   big_portions INTEGER NOT NULL DEFAULT 15,
-  turnaround_min INTEGER NOT NULL DEFAULT 20
+  turnaround_min INTEGER NOT NULL DEFAULT 20,
+  loyalty_on INTEGER NOT NULL DEFAULT 1,
+  loyalty_percent INTEGER NOT NULL DEFAULT 20
 );
 CREATE TABLE IF NOT EXISTS tables (
   id INTEGER PRIMARY KEY,
@@ -47,6 +49,7 @@ CREATE TABLE IF NOT EXISTS guests (
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   device_id TEXT NOT NULL,
   name TEXT NOT NULL,
+  card_id TEXT,
   UNIQUE (session_id, device_id)
 );
 CREATE TABLE IF NOT EXISTS menu_items (
@@ -114,6 +117,24 @@ CREATE TABLE IF NOT EXISTS payments (
   method TEXT NOT NULL CHECK (method IN ('upi_demo','cash')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (session_id, share_no)
+);
+CREATE TABLE IF NOT EXISTS cards (
+  number INTEGER PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS stamps (
+  card_id TEXT NOT NULL REFERENCES cards(id),
+  session_id INTEGER NOT NULL REFERENCES sessions(id),
+  guest_id TEXT UNIQUE REFERENCES guests(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (card_id, session_id)
+);
+CREATE TABLE IF NOT EXISTS rewards (
+  session_id INTEGER PRIMARY KEY REFERENCES sessions(id),
+  card_id TEXT NOT NULL REFERENCES cards(id),
+  percent INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS scans (
   id INTEGER PRIMARY KEY,

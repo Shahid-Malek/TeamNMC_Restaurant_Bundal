@@ -24,8 +24,9 @@ A restaurant photographs its paper menu and gets a working table-ordering websit
 15. GST on the bill, set by the owner
 16. Order limits, a double check for big orders, and cancelling an order in the kitchen
 17. Kitchen alerts for orders without an answer and orders that take too long
+18. Loyalty card with a stamp for each paid visit, also for Apple Wallet
 
-Not today: email receipts, AI food suggestions, loyalty card, real payments, online two-player games, profit (needs dish costs).
+Not today: email receipts, AI food suggestions, real payments, online two-player games, profit (needs dish costs).
 https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
 ## Stack
 - `backend/`: Python, FastAPI, SQLite (`sqlite3` from the standard library), one server process
@@ -85,6 +86,7 @@ The colours are Heritage Luxury from `color-palette.md`. `--page` is the page ba
 
 ## App pages
 - `/order/?t=3` customer page for table 3 (a query parameter, because the Astro build is static)
+- `/card/#<card id>` loyalty card. The id is after the `#`, so it never reaches a server log
 - `/kitchen/` kitchen screen
 - `/owner/` owner panel
 
@@ -96,7 +98,7 @@ The colours are Heritage Luxury from `color-palette.md`. `--page` is the page ba
 - Orders go straight to the kitchen.
 - The server works out every price from the database, including extras. It never trusts a price from the browser.
 - The server picks the wheel result. Prizes: 0, 5 or 10 percent off.
-- One spin per device. For each dish only the biggest single discount counts, the table's best spin or one offer. They never add up.
+- One spin per device. For each dish only the biggest single discount counts, the table's best spin, a loyalty reward or one offer. They never add up.
 - Payment is allowed only when every order in the session is `served` or `cancelled`.
 - The first payment fixes the number of shares, the discounts and the GST. After that, no new orders and no new spins.
 - Any paise left over from the split go to the first shares, one each. The shares must add up exactly to the total.
@@ -119,6 +121,15 @@ The colours are Heritage Luxury from `color-palette.md`. `--page` is the page ba
 - The owner sets three numbers: portions per order (30), orders per table in 10 minutes (5), and portions that make a big order (15).
 - A big order needs `"confirmed":true` from the guest, then has the status `waiting` until staff accept it (`cooking`) or reject it. Cancelled orders do not count toward the limit of 10 minutes.
 - Staff can cancel an order with a reason until it is served. Its portions go back in stock, it leaves the bill and revenue, and every phone at the table shows an alert once.
+
+## Loyalty card
+- One stamp per card for each visit, for a guest who pays a share. One payment stamps one card. Somebody who starts a card after paying still gets the stamp of that visit.
+- 8 stamps are a full card. The number is fixed, because the Wallet pictures are drawn for 0 to 8.
+- A full card takes the owner's percent (20 at first) off one bill. The guest taps for it before the first payment. One reward per visit. It costs 8 stamps.
+- A card has a random id and no phone number or email. Whoever has the id can use the card, so the pages tell the guest to keep the code private.
+- The card is never shown next to the review button.
+- Apple Wallet needs a certificate from Apple (`backend/pass_certs/README.md`). Without it the button is hidden. A saved card does not update by itself: the guest saves it again after a visit.
+- The pictures are in `backend/pass_pictures`, made by `node draw-pass.mjs` in `web/`.
 
 ## Kitchen alerts
 - An order that is `new` or `waiting` for 3 minutes has no answer yet. An order that is not served within the owner's time (Settings, 20 minutes at first) is late. Both count from when the guest sent it.
@@ -199,7 +210,9 @@ CREATE TABLE settings (
   max_portions INTEGER NOT NULL DEFAULT 30,
   max_orders INTEGER NOT NULL DEFAULT 5,
   big_portions INTEGER NOT NULL DEFAULT 15,
-  turnaround_min INTEGER NOT NULL DEFAULT 20
+  turnaround_min INTEGER NOT NULL DEFAULT 20,
+  loyalty_on INTEGER NOT NULL DEFAULT 1,
+  loyalty_percent INTEGER NOT NULL DEFAULT 20
 );
 CREATE TABLE tables (
   id INTEGER PRIMARY KEY,
@@ -236,6 +249,7 @@ CREATE TABLE guests (
   session_id INTEGER NOT NULL REFERENCES sessions(id),
   device_id TEXT NOT NULL,
   name TEXT NOT NULL,
+  card_id TEXT,
   UNIQUE (session_id, device_id)
 );
 CREATE TABLE menu_items (
@@ -304,6 +318,24 @@ CREATE TABLE payments (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (session_id, share_no)
 );
+CREATE TABLE cards (
+  number INTEGER PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE stamps (
+  card_id TEXT NOT NULL REFERENCES cards(id),
+  session_id INTEGER NOT NULL REFERENCES sessions(id),
+  guest_id TEXT UNIQUE REFERENCES guests(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (card_id, session_id)
+);
+CREATE TABLE rewards (
+  session_id INTEGER PRIMARY KEY REFERENCES sessions(id),
+  card_id TEXT NOT NULL REFERENCES cards(id),
+  percent INTEGER NOT NULL
+);
 CREATE TABLE scans (
   id INTEGER PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -334,6 +366,10 @@ After joining, send the header `X-Guest: <guest_id>`.
 | `POST /api/spin` | | `{"percent":10}` |
 | `GET /api/bill?n=3` | | `Bill` |
 | `POST /api/pay` | `{"n":3,"method":"upi_demo"}`, plus `"amount_paise"` and `"share_no"` to refuse a bill that has changed | `Bill` |
+| `POST /api/card` | `{"card":id or null}`: uses this card for the visit, or starts one | `Card` |
+| `POST /api/card/reward` | | `Card`, and the reward is on the bill |
+| `GET /api/cards/{id}` | no header needed | `Card` |
+| `GET /api/cards/{id}/qr.png`, `GET /api/cards/{id}/wallet.pkpass` | no header needed | PNG image, Apple Wallet file |
 
 ### Staff
 Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment variable.
@@ -366,17 +402,18 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
   "Item": {"id":1,"name":"Paneer Tikka","description":"Grilled paneer with spices","category":"Starters","price_paise":22000,"is_veg":true,"image":"paneer","stock":20,"options":[],"recommended":true,"special":false,"special_paise":null},
   "Offer": {"id":1,"title":"Drinks deal","detail":"","percent":20,"category":"Drinks","min_paise":0,"active":true},
   "OrderLine": {"menu_item_id":1,"qty":2,"choices":[{"group":"Size","choice":"Full"}],"note":"no onion"},
-  "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"spun":false,"reward_percent":10,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","reason":null,"items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
+  "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"spun":false,"reward_percent":10,"reward_name":"Wheel discount","loyalty_percent":20,"card":null,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","reason":null,"items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
+  "Card": {"id":"secret","number":12,"name":"Asha","restaurant":"Restaurant Bundals","stamps":5,"needed":8,"full":false,"percent":20,"wallet":false},
   "Bill": {"items":[{"name":"Paneer Tikka","choices":["Full"],"qty":2,"amount_paise":68000}],"subtotal_paise":68000,"discount_paise":6800,"discounts":[{"name":"Wheel discount","amount_paise":6800}],"gst":{"mode":"off","percent":5,"amount_paise":0},"total_paise":61200,"n":3,"locked":false,"shares":[{"no":1,"amount_paise":20400,"paid":false}],"can_pay":true,"closed":false},
   "KitchenOrder": {"id":5,"table":"Table 3","by":"Asha","status":"new","created_at":"...","items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]},
   "Floor": {"version":1,"style":"wood","width":1200,"height":800,"tables":[{"id":1,"label":"Table 1","x":140,"y":160,"seats":2,"shape":"round","seating":"chairs","angle":90,"open":false}],"fixtures":[{"kind":"door","x":200,"y":808,"w":120,"h":15,"angle":180}]},
-  "Revenue": {"received_paise":61200,"pending_paise":0,"discount_paise":6800,"gst_paise":0,"tables_served":1,"average_paise":61200,"by_dish":[{"name":"Paneer Tikka","qty":2,"amount_paise":68000}],"low_stock":[{"name":"Dal Makhani","stock":2}]}
+  "Revenue": {"received_paise":61200,"pending_paise":0,"discount_paise":6800,"gst_paise":0,"tables_served":1,"average_paise":61200,"by_dish":[{"name":"Paneer Tikka","qty":2,"amount_paise":68000}],"low_stock":[{"name":"Dal Makhani","stock":2}],"loyalty":{"cards":4,"stamps":9,"rewards":1}}
 }
 ```
 `is_veg` is `null` when unknown, and then no veg or non-veg mark is shown.
 
 ### Error codes the customer page must handle
-`table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bill_changed`, `bad_guest`, `too_many`, `too_fast`, `confirm_big`, `share_paid`, `table_full`, `too_many_requests`
+`table_closed`, `location_needed`, `outside`, `out_of_stock`, `bad_choice`, `already_spun`, `not_served`, `bill_locked`, `bill_changed`, `bad_guest`, `too_many`, `too_fast`, `confirm_big`, `share_paid`, `table_full`, `too_many_requests`, `bad_card`, `card_not_full`, `reward_used`, `loyalty_off`
 
 ## Floor plan
 - The Tables tab shows a floor plan or buttons. The choice is kept on that device.

@@ -53,15 +53,17 @@ function dishPhoto(dish) {
   return box;
 }
 
-/** The strip. `reward` is the table's spin, `spent` is what the table has ordered plus this cart. */
-export function offerStrip(offers, reward, spent, open) {
-  if (!offers.length && !reward) return null;
-  const chip = (id, title, text, busy) => h("li", { class: "shrink-0 snap-start" },
-    h("button", { id, class: `grid h-full max-w-64 content-start rounded-card px-4 py-3 text-left ${busy ? "bg-highlight text-ink" : "bg-brand text-on-brand"}`, onclick: open },
+/** The strip. `reward` is the table's own discount, `spent` is what the table has ordered plus this cart. */
+export function offerStrip({ offers, me }, reward, spent, open, openCard) {
+  const { card } = me ?? {}, hasLoyalty = me?.loyalty_percent != null;
+  if (!offers.length && !reward && !hasLoyalty) return null;
+  const chip = (id, title, text, busy, onclick = open) => h("li", { class: "shrink-0 snap-start" },
+    h("button", { id, class: `grid h-full max-w-64 content-start rounded-card px-4 py-3 text-left ${busy ? "bg-highlight text-ink" : "bg-brand text-on-brand"}`, onclick },
       h("span", { class: "font-bold wrap-anywhere" }, title), h("span", { class: "text-sm" }, text)));
   const missing = (offer) => (offer.percent ? offer.min_paise - spent : 0);
   return h("ul", { id: "offers", class: "-mx-4 mb-5 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 [scrollbar-width:none]", "aria-label": "Offers" },
-    reward > 0 && chip("offer-wheel", `${reward}% off from the wheel`, "Taken off the prices below"),
+    reward > 0 && chip("offer-table", `${reward}% off ${me.reward_name === "Loyalty reward" ? "with a loyalty card" : "from the wheel"}`, "Taken off the prices below"),
+    hasLoyalty && chip("offer-card", "Loyalty card", !card ? `${me.loyalty_percent}% off after 8 visits` : card.full ? `Full. ${card.percent}% off is ready` : `${card.stamps} of ${card.needed} visits`, !card?.full, () => openCard()),
     offers.map((offer) => chip(`offer-${offer.id}`,
       offer.percent ? `${offer.percent}% off: ${offer.title}` : offer.title,
       missing(offer) > 0 ? `Order ${money(missing(offer))} more to get it` : offerTerms(offer) || offer.detail || "Ask the staff",

@@ -378,6 +378,7 @@ def test_revenue_adds_up(api, guest, monkeypatch):
         "average_paise": 61200,
         "by_dish": [{"name": "Paneer Tikka", "qty": 3, "amount_paise": 90000}],
         "low_stock": [{"name": "Dal Makhani", "stock": 2}],
+        "loyalty": {"cards": 0, "stamps": 0, "rewards": 0},
     }
 
 

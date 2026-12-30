@@ -25,6 +25,10 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_MODEL = os.environ.get("GROQ_MODEL") or "qwen/qwen3.8-27b"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+# Loyalty card in Apple Wallet: see backend/pass_certs/README.md. Without these the card is only on the web.
+PASS_TYPE_ID = os.environ.get("PASS_TYPE_ID", "")
+APPLE_TEAM_ID = os.environ.get("APPLE_TEAM_ID", "")
+PASS_CERTS = ROOT / "backend" / "pass_certs"
 
 if not STAFF_PIN:
     raise SystemExit("STAFF_PIN is missing. Copy .env.example to .env and set it.")

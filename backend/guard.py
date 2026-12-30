@@ -15,6 +15,7 @@ from rules import ApiError
 REQUESTS = 12_000  # an open guest page sends about 120
 WRITES = 240
 WRONG_PINS = 10
+WALLET_CARDS = 30  # each one starts a program that signs it
 MAX_BODY = 4_000_000  # bytes, a little more than the largest menu photo
 STAFF_COOKIE = "rb_staff"
 

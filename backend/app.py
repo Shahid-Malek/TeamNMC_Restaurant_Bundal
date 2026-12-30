@@ -18,10 +18,11 @@ from starlette.exceptions import HTTPException
 import config
 import db
 import guard
+import loyalty
 from db import transaction
 from menu_scan import IMAGES, MAX_OFFERS, MAX_PERCENT, MAX_PRICE, read_menu
-from rules import (STATUS, ApiError, all_served, best_reward, check_limits, check_location, check_special,
-                   location_check_on, make_bill, make_revenue, popular_dishes, price_portion, take_stock)
+from rules import (STATUS, ApiError, all_served, check_limits, check_location, check_special,
+                   location_check_on, make_bill, make_revenue, popular_dishes, price_portion, table_discount, take_stock)
 
 PRIZES = (0, 5, 10)
 NEXT_STATUS = {"waiting": "cooking", "new": "cooking", "cooking": "ready", "ready": "served"}
@@ -108,6 +109,8 @@ class SettingsChange(BaseModel):
     max_orders: int = Field(5, ge=1, le=100)
     big_portions: int = Field(15, ge=2, le=500)
     turnaround_min: int = Field(20, ge=5, le=240)
+    loyalty_on: bool = True
+    loyalty_percent: int = Field(20, ge=1, le=MAX_PERCENT)
 
 
 def no_repeats(key):
@@ -195,6 +198,10 @@ class OrderLine(BaseModel):
     qty: int = Field(ge=1, le=20)
     choices: list[Choice] = []
     note: text(100, shortest=0) = ""
+
+
+class PhoneCard(BaseModel):
+    card: text(40) | None = None  # the loyalty card this phone already has
 
 
 class NewOrder(BaseModel):
@@ -396,6 +403,7 @@ def me(x_guest: GuestId = ""):
         guest = find_guest(con, x_guest)
         session, settings = find_session(con, guest), get_settings(con)
         spun = con.execute("SELECT 1 FROM spins WHERE device_id = ?", (guest["device_id"],)).fetchone()
+        discount, percent = table_discount(con, session["id"])
         return {
             "restaurant": settings["name"],
             "table": find_table(con, session["table_id"])["label"],
@@ -403,7 +411,10 @@ def me(x_guest: GuestId = ""):
             "open": session["closed_at"] is None,
             "guests": guest_names(con, session["id"]),
             "spun": spun is not None,
-            "reward_percent": best_reward(con, session["id"]),
+            "reward_percent": percent,
+            "reward_name": discount,
+            "loyalty_percent": settings["loyalty_percent"] if settings["loyalty_on"] else None,
+            "card": loyalty.card_json(con, guest["card_id"]) if settings["loyalty_on"] and guest["card_id"] else None,
             "review_url": settings["review_url"],
             "orders": session_orders(con, session["id"]),
         }
@@ -495,11 +506,54 @@ def pay(body: Payment, x_guest: GuestId = ""):
         con.execute("INSERT INTO payments (session_id, guest_id, share_no, amount_paise, method)"
                     " VALUES (?, ?, ?, ?, ?)",
                     (session["id"], guest["id"], unpaid[0]["no"], unpaid[0]["amount_paise"], body.method))
+        loyalty.add_stamp(con, guest["id"])
         terms = json.dumps({"discounts": bill["discounts"], "gst": bill["gst"]})
         con.execute("UPDATE sessions SET split_n = ?, terms = ? WHERE id = ?", (body.n, terms, session["id"]))
         if len(unpaid) == 1:
             con.execute("UPDATE sessions SET closed_at = CURRENT_TIMESTAMP WHERE id = ?", (session["id"],))
         return make_bill(con, find_session(con, guest))
+
+
+# Loyalty card. Whoever has its secret id can use it.
+
+@app.post("/api/card")
+def take_card(body: PhoneCard, x_guest: GuestId = ""):
+    """Use the phone's card for this visit, or start a new one. Also works after the table has closed."""
+    with transaction() as con:
+        return loyalty.attach_card(con, find_guest(con, x_guest), body.card)
+
+
+@app.post("/api/card/reward")
+def use_reward(x_guest: GuestId = ""):
+    with transaction() as con:
+        guest = find_guest(con, x_guest)
+        unlocked_session(con, guest)
+        return loyalty.use_reward(con, guest)
+
+
+@app.get("/api/cards/{card_id}")
+def read_card(card_id: str):
+    with transaction() as con:
+        return loyalty.card_json(con, card_id)
+
+
+@app.get("/api/cards/{card_id}/qr.png")
+def card_qr(card_id: str):
+    with transaction() as con:
+        loyalty.find_card(con, card_id)
+    return qr_image(loyalty.card_link(card_id))
+
+
+@app.get("/api/cards/{card_id}/wallet.pkpass")
+def wallet_card(card_id: str, request: Request):
+    if not loyalty.wallet_ready():
+        raise ApiError(404, "wallet_off", "Cards cannot be saved to Apple Wallet yet")
+    if guard.used("wallet", guard.address(request), 1) > guard.WALLET_CARDS:
+        raise ApiError(429, "too_many_requests", "Too many requests. Please wait a minute.")
+    with transaction() as con:
+        card, settings = loyalty.card_json(con, card_id), get_settings(con)
+    return Response(loyalty.make_pass(card, settings), media_type="application/vnd.apple.pkpass",
+                    headers={"Content-Disposition": 'inline; filename="loyalty-card.pkpass"'})
 
 
 # Staff
@@ -591,8 +645,12 @@ def open_table(table_id: int):
 def table_qr(table_id: int):
     with transaction() as con:
         find_table(con, table_id)
+    return qr_image(f"{config.PUBLIC_URL}/order/?t={table_id}")
+
+
+def qr_image(link):
     image = io.BytesIO()
-    segno.make(f"{config.PUBLIC_URL}/order/?t={table_id}", micro=False).save(image, kind="png", scale=10)
+    segno.make(link, micro=False).save(image, kind="png", scale=10)
     return Response(image.getvalue(), media_type="image/png")
 
 
@@ -797,7 +855,7 @@ def remove_offer(offer_id: int):
 def settings_json(con):
     settings = dict(get_settings(con))
     del settings["id"]
-    return settings | {"gps_on": bool(settings["gps_on"])}
+    return settings | {"gps_on": bool(settings["gps_on"]), "loyalty_on": bool(settings["loyalty_on"]), "wallet": loyalty.wallet_ready()}
 
 
 @app.get("/api/settings", dependencies=STAFF)
@@ -817,14 +875,14 @@ def change_settings(body: SettingsChange):
 @app.get("/api/revenue", dependencies=STAFF)
 def revenue():
     with transaction() as con:
-        return make_revenue(con)
+        return make_revenue(con) | {"loyalty": loyalty.loyalty_totals(con)}
 
 
 @app.post("/api/reset-demo", dependencies=STAFF)
 def reset_demo():
-    """Forget all visits. The menu, its stock and the settings stay."""
+    """Forget all visits and loyalty cards. The menu, its stock and the settings stay."""
     with transaction() as con:
-        for table in ("payments", "spins", "calls", "order_items", "orders", "guests", "sessions"):
+        for table in ("stamps", "rewards", "cards", "payments", "spins", "calls", "order_items", "orders", "guests", "sessions"):
             con.execute(f"DELETE FROM {table}")
     return {"ok": True}
 

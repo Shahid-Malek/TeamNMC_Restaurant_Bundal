@@ -42,7 +42,7 @@ function settingsTab(settings, refresh) {
     await asStaff("/api/settings", { method: "PATCH", body });
     await refresh();
   };
-  return h("div", { class: "grid gap-6" }, detailsPanel(settings, save), gstPanel(settings, save), kitchenPanel(settings, save), limitsPanel(settings, save), locationPanel(settings, save), resetPanel(refresh));
+  return h("div", { class: "grid gap-6" }, detailsPanel(settings, save), gstPanel(settings, save), kitchenPanel(settings, save), loyaltyPanel(settings, save), limitsPanel(settings, save), locationPanel(settings, save), resetPanel(refresh));
 }
 
 function detailsPanel(settings, save) {
@@ -101,6 +101,23 @@ function kitchenPanel({ turnaround_min }, save) {
     h("p", {}, "The kitchen screen rings when an order takes longer, and when nobody accepts or rejects an order for 3 minutes."));
 }
 
+function loyaltyPanel({ loyalty_on, loyalty_percent, wallet }, save) {
+  const change = (body) => save(body).catch((error) => toast(error.message));
+  return h("section", { class: "grid gap-3 card p-4" },
+    h("h2", { class: "text-xl font-bold" }, "Loyalty card"),
+    choice("Loyalty card", "loyalty", { true: "On", false: "Off" }, loyalty_on, (value) => change({ loyalty_on: value === "true" })),
+    loyalty_on && h("label", { class: "flex items-center justify-between gap-4 font-semibold" }, "Reward for 8 paid visits",
+      h("select", { id: "loyalty-percent", class: "field w-auto", onchange: ({ target }) => change({ loyalty_percent: Number(target.value) }) },
+        [...new Set([10, 15, 20, 25, 30, 50, loyalty_percent])].sort((a, b) => a - b).map((percent) =>
+          h("option", { value: percent, selected: percent === loyalty_percent }, `${percent}% off one bill`)))),
+    h("p", {}, loyalty_on
+      ? "Every guest who pays a share gets one stamp for that visit. For each dish only the biggest discount counts."
+      : "Guests do not see their card and get no stamps. Cards they already have are kept."),
+    loyalty_on && h("p", { class: "text-sm text-muted" }, wallet
+      ? "iPhone guests can save the card in Apple Wallet."
+      : "Apple Wallet is not set up, so guests use the card on the website. The steps are in backend/pass_certs/README.md."));
+}
+
 function limitsPanel(settings, save) {
   const { max_portions, max_orders, big_portions } = settings;
   return h("section", { class: "grid gap-3 card p-4" },
@@ -152,14 +169,14 @@ function locationPanel({ lat, gps_on, radius_m }, save) {
 
 function resetPanel(refresh) {
   const reset = async () => {
-    if (!confirm("Close every table and delete all orders, payments and spins? This cannot be undone.")) return;
+    if (!confirm("Close every table and delete all orders, payments, spins and loyalty cards? This cannot be undone.")) return;
     await asStaff("/api/reset-demo", { method: "POST" });
     await refresh();
     toast("All visits deleted.");
   };
   return h("section", { class: "grid gap-3 card p-4" },
     h("h2", { class: "text-xl font-bold" }, "Start over"),
-    h("p", {}, "For demos. Closes every table and deletes all orders and revenue. The menu and settings stay."),
+    h("p", {}, "For demos. Closes every table and deletes all orders, revenue and loyalty cards. The menu and settings stay."),
     h("button", { id: "reset", class: "btn justify-self-start", onclick: once(reset) }, "Delete all visits"));
 }
 

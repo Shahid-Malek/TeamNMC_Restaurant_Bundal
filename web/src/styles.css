@@ -123,6 +123,20 @@
   .offer-number span { @apply text-6xl tracking-normal; }
   .offer-title { @apply font-display text-5xl leading-none text-balance; }
 
+  /* Loyalty card: forest lacquer with copper inlay. It leans toward the finger, and turns over to show its code. */
+  .loyalty { @apply mx-auto w-full max-w-104 text-page; perspective: 60rem; --x: 0; --y: 0; }
+  .loyalty-body { @apply relative aspect-[1.586]; transform-style: preserve-3d; transform: rotateX(calc(var(--y) * -7deg)) rotateY(calc(var(--x) * 9deg)); transition: transform 0.7s var(--ease); }
+  .loyalty[data-turned] .loyalty-body { transform: rotateY(180deg); }
+  .loyalty-side { @apply absolute inset-0 overflow-hidden rounded-2xl bg-panel; backface-visibility: hidden; box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 0 5px var(--panel), inset 0 0 0 5.5px color-mix(in srgb, var(--accent) 45%, transparent), 0 1.25rem 2rem -1rem rgb(0 0 0 / 0.55); }
+  .loyalty-back { transform: rotateY(180deg); }
+  .loyalty-stamps { @apply absolute inset-0 size-full; }
+  .loyalty-lattice { mask: linear-gradient(transparent 22%, #000 38%, #000 62%, transparent 78%); }
+  /* Light on the copper: passes once when the card opens, then follows the finger. */
+  .loyalty-shine { @apply pointer-events-none absolute -inset-1/2; background: linear-gradient(115deg, transparent 42%, rgb(255 236 210 / 0.28) 50%, transparent 58%); transform: translateX(calc(var(--x) * 45% + 45%)); transition: transform 0.7s var(--ease); animation: shine 1.6s 0.25s var(--ease) backwards; }
+  .stamp-new { transform-box: fill-box; transform-origin: center; animation: press 0.9s 0.5s var(--ease) backwards; }
+  .card-line { @apply mb-6 flex w-full items-center justify-between gap-4 rounded-card bg-panel px-4 py-3 text-page; box-shadow: inset 0 0 0 1px var(--accent); transition: transform 0.35s var(--ease); }
+  .card-line:active { transform: scale(0.98); }
+
   .arrive { animation: arrive 0.6s var(--ease); }
   .bump { animation: bump 0.45s var(--ease); }
   .fill { @apply origin-left; animation: fill 0.8s var(--ease); }
@@ -145,6 +159,8 @@
 @keyframes arrive { from { opacity: 0; transform: translateY(1rem); } }
 @keyframes bump { 40% { transform: scale(1.035); } }
 @keyframes fill { from { transform: scaleX(0); } }
+@keyframes shine { from { transform: translateX(-60%); } }
+@keyframes press { from { opacity: 0; transform: scale(2.2) rotate(-45deg); } 45% { opacity: 1; } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @keyframes drop { from { transform: translateY(-2.5rem); clip-path: inset(2.5rem 0 -1rem); } }
 

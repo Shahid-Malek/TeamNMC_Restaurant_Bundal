@@ -6,7 +6,7 @@ const estimate = estimatePanel(); // made once, so that updates keep what the ow
 
 export function revenueTab(revenue) {
   estimate.update(revenue);
-  return h("div", { class: "grid gap-6" }, totals(revenue), estimate.panel, lowStock(revenue.low_stock), byDish(revenue.by_dish));
+  return h("div", { class: "grid gap-6" }, totals(revenue), estimate.panel, loyalty(revenue.loyalty), lowStock(revenue.low_stock), byDish(revenue.by_dish));
 }
 
 function panel(title, ...children) {
@@ -28,6 +28,11 @@ function totals(revenue) {
       row("Tables served", revenue.tables_served),
       row("Average bill per table", revenue.tables_served ? money(revenue.average_paise) : "No table has paid yet")),
     h("p", { class: "text-sm text-muted" }, "This is revenue, not profit. Cancelled orders are not counted."));
+}
+
+function loyalty({ cards, stamps, rewards }) {
+  return panel("Loyalty cards", h("dl", { class: "divide-y divide-line" },
+    row("Cards", cards), row("Stamps given", stamps), row("Rewards used", rewards)));
 }
 
 function estimatePanel() {
