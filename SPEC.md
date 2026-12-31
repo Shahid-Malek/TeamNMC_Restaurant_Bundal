@@ -314,7 +314,8 @@ CREATE TABLE menu_items (
   active INTEGER NOT NULL DEFAULT 1,
   recommended INTEGER NOT NULL DEFAULT 0,
   special INTEGER NOT NULL DEFAULT 0,
-  special_paise INTEGER
+  special_paise INTEGER,
+  removed INTEGER NOT NULL DEFAULT 0 -- off the menu and gone from the owner's list; kept because bills refer to it
 );
 CREATE TABLE offers (
   id INTEGER PRIMARY KEY,
@@ -467,6 +468,7 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 | `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` | `Offer` | `Offer`, or `{"ok":true}` |
 | `PATCH /api/menu/{id}` | any of `name`, `description`, `category`, `is_veg`, `image`, `price_paise`, `stock`, `active`, `options`, `recommended`, `special`, `special_paise` | `Item` plus `active` |
 | `GET /api/settings`, `PATCH /api/settings` | settings fields | settings |
+| `DELETE /api/menu/off` | | `{"count":3}`, removes every dish that is off the menu from the owner's list for good. Old bills keep them |
 | `GET /api/revenue` | | `Revenue` |
 | `POST /api/reset-demo` | | clears sessions, orders, spins and payments, keeps the menu |
 

@@ -273,11 +273,19 @@ function draftCard(dish, changed, remove) {
 
 // The menu guests see now
 
+const countOf = (count) => `${count} ${count === 1 ? "dish" : "dishes"}`;
+
 function currentMenu(items, categories, offers, refresh) {
   const shown = items.filter((dish) => dish.active);
   const hidden = items.filter((dish) => !dish.active);
   const list = (dishes) => h("ul", { class: "card divide-y divide-line" }, dishes.map((dish) => dishRow(dish, refresh)));
   const names = categories.map((category) => category.name);
+  const clearHidden = async () => {
+    if (!confirm(`Remove everything off the menu (${countOf(hidden.length)})? You cannot put them back. The menu guests see and old bills stay the same.`)) return;
+    const { count } = await asStaff("/api/menu/off", { method: "DELETE" });
+    await refresh();
+    toast(`${countOf(count)} removed.`);
+  };
   return h("div", { class: "grid gap-6" }, categoryNames(names),
     h("div", { class: "flex flex-wrap gap-2" },
       h("button", { id: "new-dish", class: "btn-main", onclick: () => editDish(NEW_DISH, refresh) }, "Add a dish"),
@@ -291,7 +299,11 @@ function currentMenu(items, categories, offers, refresh) {
     offersPanel(offers, names, refresh),
     names.map((name) => [name, shown.filter((dish) => dish.category === name)]).map(([name, dishes]) => dishes.length > 0 && h("section", {},
       h("h2", { class: "mb-2 text-lg font-extrabold" }, name), list(dishes))),
-    hidden.length > 0 && h("section", {}, h("h2", { class: "mb-2 text-lg font-extrabold" }, "Off the menu"), list(hidden)));
+    hidden.length > 0 && h("section", {},
+      h("div", { class: "mb-2 flex flex-wrap items-center justify-between gap-2" },
+        h("h2", { class: "text-lg font-extrabold" }, "Off the menu"),
+        h("button", { id: "clear-hidden", type: "button", class: "btn", onclick: once(clearHidden) }, "Remove all")),
+      list(hidden)));
 }
 
 function categoriesPanel(categories, shown, refresh) {
@@ -303,7 +315,7 @@ function categoriesPanel(categories, shown, refresh) {
         picture(category.image, "h-14 w-18 rounded-xl object-cover"),
         h("span", { class: "min-w-0 px-1 py-2" },
           h("span", { class: "block font-semibold wrap-anywhere" }, category.name),
-          h("span", { class: "text-muted" }, count ? `${count} ${count === 1 ? "dish" : "dishes"}` : "No dishes yet, so guests do not see it"))));
+          h("span", { class: "text-muted" }, count ? countOf(count) : "No dishes yet, so guests do not see it"))));
     })),
     h("p", { class: "text-sm text-muted" }, "Tap a category to rename it or to give it a photo."));
 }

@@ -235,6 +235,22 @@ def test_a_dish_can_be_taken_off_and_put_back(api, guest):
     ok(order(api, guest, HALF))
 
 
+def test_dishes_off_the_menu_can_be_removed_for_good(api, guest):
+    paneer, salad = (d["id"] for d in ok(api.get("/api/menu"))["items"][:2])
+    ok(order(api, guest, HALF))
+    bill = ok(api.get("/api/bill", headers=guest))
+    ok(change(api, paneer, active=False))
+    ok(change(api, salad, active=False))
+    refused(api.delete("/api/menu/off"), "bad_pin")
+    assert ok(api.delete("/api/menu/off", headers=PIN)) == {"count": 2}
+    every = ok(api.get("/api/menu/all", headers=PIN))["items"]
+    assert len(every) == 10 and all(d["active"] for d in every)
+    assert ok(api.get("/api/menu"))["items"] == [{k: v for k, v in d.items() if k != "active"} for d in every]
+    assert ok(api.get("/api/bill", headers=guest)) == bill  # what was ordered stays on the bill
+    refused(change(api, paneer, active=True), "not_found")  # from a window that still shows the old list
+    assert ok(api.delete("/api/menu/off", headers=PIN)) == {"count": 0}
+
+
 def test_bad_dish_changes_are_refused(api):
     paneer = dish(api)["id"]
     for bad in ({"price_paise": 0}, {"price_paise": None}, {"stock": -1}, {"stock": None}, {"options": None},

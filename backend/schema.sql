@@ -73,7 +73,8 @@ CREATE TABLE IF NOT EXISTS menu_items (
   active INTEGER NOT NULL DEFAULT 1,
   recommended INTEGER NOT NULL DEFAULT 0,
   special INTEGER NOT NULL DEFAULT 0,
-  special_paise INTEGER
+  special_paise INTEGER,
+  removed INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS categories (
   id INTEGER PRIMARY KEY,

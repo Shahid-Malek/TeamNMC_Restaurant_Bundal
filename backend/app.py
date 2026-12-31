@@ -409,7 +409,7 @@ def to_item(row):
     item = dict(row) | {"options": json.loads(row["options"])}
     item["is_veg"] = None if item["is_veg"] is None else bool(item["is_veg"])
     item["recommended"], item["special"] = bool(item["recommended"]), bool(item["special"])
-    del item["active"]
+    del item["active"], item["removed"]
     return item
 
 
@@ -949,14 +949,14 @@ def to_staff_item(row):
 def full_menu():
     """Also the dishes that guests cannot see."""
     with transaction() as con:
-        return {"items": [to_staff_item(row) for row in con.execute("SELECT * FROM menu_items ORDER BY id")],
+        return {"items": [to_staff_item(row) for row in con.execute("SELECT * FROM menu_items WHERE NOT removed ORDER BY id")],
                 "categories": all_categories(con)}
 
 
 @app.patch("/api/menu/{dish_id}", dependencies=STAFF)
 def change_dish(dish_id: int, body: DishChange):
     with transaction() as con:
-        dish = con.execute("SELECT * FROM menu_items WHERE id = ?", (dish_id,)).fetchone()
+        dish = con.execute("SELECT * FROM menu_items WHERE id = ? AND NOT removed", (dish_id,)).fetchone()
         if not dish:
             raise ApiError(404, "not_found", "There is no such dish")
         for name in body.model_fields_set:  # only names from DishChange
@@ -973,6 +973,13 @@ def change_dish(dish_id: int, body: DishChange):
 
 
 # Categories and the owner's own photos
+
+@app.delete("/api/menu/off", dependencies=STAFF)
+def remove_dishes_off_the_menu():
+    """Clear the owner's list of dishes that are off the menu. The rows stay, because bills refer to them."""
+    with transaction() as con:
+        return {"count": con.execute("UPDATE menu_items SET removed = 1 WHERE NOT active AND NOT removed").rowcount}
+
 
 def all_categories(con):
     """In the order of the menu."""
