@@ -191,40 +191,38 @@
   .card-line { @apply mb-6 flex w-full items-center justify-between gap-4 rounded-card px-4 py-3; background: var(--ground); color: var(--card-ink); box-shadow: inset 0 0 0 1px var(--foil); transition: transform 0.35s var(--ease); }
   .card-line:active { transform: scale(0.98); }
 
-  /* The menu helper: a chef in four layers. Only transform and opacity move, so cheap phones stay smooth. */
-  .bot { @apply relative block aspect-[320/432]; }
-  .bot-figure, .bot-figure img { @apply absolute inset-0 size-full max-w-none; }
-  .bot-figure { transform-origin: 50% 100%; animation: bot-idle 9s ease-in-out infinite; }
-  .bot-spoon { transform-origin: 20.5% 65%; animation: bot-swing 4.5s ease-in-out infinite alternate; }
-  .bot-arm { transform-origin: 85% 63.5%; }
-  .bot-eyes { transform-origin: 50% 50.2%; animation: bot-blink 5.3s linear infinite; }
-  .bot-shadow { @apply absolute inset-x-[18%] -bottom-[3%] h-[7%] rounded-full bg-panel opacity-40; }
+  /* The menu helper: Bhaap, steam with a face in a brass bowl. Only transform and opacity move, so cheap phones stay smooth. */
+  .bot { @apply relative block aspect-[144/184]; }
+  .bot-figure, .bot-rise, .bot-figure img { @apply absolute inset-0 size-full max-w-none; }
+  .bot-figure { transform-origin: 50% 100%; }
+  .bot-rise { transform-origin: 50% 74%; animation: bot-idle 6s ease-in-out infinite; } /* where the steam meets the bowl */
+  .bot-eyes { transform-origin: 50% 51%; animation: bot-blink 5.3s linear infinite; }
+  .bot-mouth { transform-origin: 50% 56%; }
+  .bot-shadow { @apply absolute inset-x-[12%] -bottom-[2%] h-[9%] rounded-[50%] bg-panel opacity-40; }
   .bot-dots { @apply absolute -top-[2%] -right-[22%] flex gap-1 opacity-0; }
   .bot-dots i { @apply size-1.5 rounded-full bg-brand; box-shadow: 0 0 0 1.5px var(--bg); }
-  .bot[data-mood="greet"] .bot-arm { animation: bot-wave 1.7s ease-in-out; }
-  .bot[data-mood="think"] .bot-figure { animation: bot-sway 1.8s ease-in-out infinite alternate; }
-  .bot[data-mood="think"] .bot-spoon { animation: bot-stir 0.5s ease-in-out infinite alternate; }
+  .bot[data-mood="greet"] .bot-rise { animation: bot-greet 1.7s ease-in-out; }
+  .bot[data-mood="think"] .bot-rise { animation: bot-sway 0.9s ease-in-out infinite alternate; }
   .bot[data-mood="think"] .bot-dots { @apply opacity-100; }
   .bot[data-mood="think"] .bot-dots i { animation: bot-dot 0.6s ease-in-out infinite alternate; }
   .bot-dots i:nth-child(2) { animation-delay: 0.2s !important; }
   .bot-dots i:nth-child(3) { animation-delay: 0.4s !important; }
-  .bot[data-mood="talk"] .bot-figure { animation: bot-talk 0.25s ease-in-out infinite alternate; }
-  .bot[data-mood="talk"] .bot-arm { animation: bot-point 0.5s ease-in-out infinite alternate; }
+  .bot[data-mood="talk"] .bot-rise { animation: bot-talk 0.25s ease-in-out infinite alternate; }
+  .bot[data-mood="talk"] .bot-mouth { animation: bot-say 0.2s ease-in-out infinite alternate; }
   .bot[data-mood="happy"] .bot-figure { animation: bot-hop 0.7s ease-out 2; }
-  .bot[data-mood="happy"] .bot-arm { animation: bot-cheer 0.7s ease-in-out 2; }
-  .bot[data-mood="happy"] .bot-spoon { animation: bot-lift 0.7s ease-in-out 2; }
+  .bot[data-mood="happy"] .bot-rise { animation: bot-puff 0.7s ease-in-out 2; }
 
   /* On the left, because the prices are on the right. --bar is the height of the bottom bar with or without the cart. */
   .bot-button { @apply fixed bottom-3 left-3 z-[9] grid size-16 place-items-center rounded-full border-2 border-bg bg-brand shadow-lg; margin-left: max(0px, calc(50vw - 27rem)); /* beside the menu on wide screens */ transform: translateY(calc(var(--bar, 0px) * -1)); transition: transform 0.35s var(--ease); view-transition-name: bot; }
   .bot-button[hidden] { @apply hidden; }
-  .bot-button .bot { @apply absolute bottom-3 h-15; }
+  .bot-button .bot { @apply absolute bottom-3 h-12.5; } /* inside the disc: cream is hard to see on the pale page */
   .bot-label { @apply absolute -bottom-1.5 rounded-full bg-ink px-2 text-xs leading-5 font-bold whitespace-nowrap text-bg; }
 
   .bot-sheet { @apply h-[92dvh] flex-col overflow-hidden pb-0 open:flex; }
   .bot-stage { @apply relative -mx-5 grid shrink-0 justify-items-center overflow-hidden bg-highlight pt-4 pb-3; }
   .bot-stage .jali { @apply opacity-50; }
   .bot-stage .bot { @apply h-28; transition: height 0.45s var(--ease); }
-  .bot-stage .bot::before { content: ""; @apply absolute -inset-x-1/4 top-[8%] aspect-square rounded-full bg-brand; } /* the same disc as the button */
+  .bot-stage .bot::before { content: ""; @apply absolute -inset-x-1/4 -top-[6%] aspect-square rounded-full bg-brand; } /* the same disc as the button */
   .bot-started .bot-stage .bot { @apply h-20; }
   @media (max-height: 42rem) { .bot-stage { @apply pt-2 pb-2; } .bot-stage .bot { @apply h-18; } } /* small phones: more room for the chat */
   .bot-log { @apply relative -mx-5 grid min-h-0 grow auto-rows-max gap-3 overflow-y-auto overscroll-contain px-5 py-4; }
@@ -263,18 +261,15 @@
 @keyframes hues { to { filter: hue-rotate(1turn); } }
 @keyframes press { from { opacity: 0; transform: scale(2.2) rotate(-45deg); } 45% { opacity: 1; } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-@keyframes bot-idle { 0%, 35%, 70% { transform: none; } 17%, 52% { transform: scale(1.012, 0.985); } 78%, 84% { transform: rotate(-4deg); } 92% { transform: rotate(2deg); } }
-@keyframes bot-swing { to { transform: rotate(-4deg); } }
+@keyframes bot-idle { 0%, 100% { transform: none; } 30% { transform: skewX(-3deg) scaleY(1.02); } 70% { transform: skewX(3deg) scaleY(0.98); } }
 @keyframes bot-blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.06); } }
-@keyframes bot-wave { 0%, 100% { transform: none; } 20%, 50%, 80% { transform: rotate(-130deg); } 35%, 65% { transform: rotate(-95deg); } }
-@keyframes bot-sway { from { transform: rotate(-5deg); } to { transform: rotate(3deg); } }
-@keyframes bot-stir { from { transform: rotate(-16deg); } to { transform: rotate(6deg); } }
+@keyframes bot-greet { 0% { transform: scale(0.8, 0.3); } 30% { transform: scale(0.97, 1.08); } 50% { transform: rotate(-7deg); } 70% { transform: rotate(7deg); } 100% { transform: none; } }
+@keyframes bot-sway { from { transform: skewX(-7deg); } to { transform: skewX(7deg); } }
 @keyframes bot-dot { from { opacity: 0.25; } to { transform: translateY(-60%); } }
 @keyframes bot-talk { to { transform: scale(1.02, 0.965); } }
-@keyframes bot-point { to { transform: rotate(-38deg); } }
-@keyframes bot-hop { 0%, 100% { transform: scale(1.05, 0.92); } 45% { transform: translateY(-14%) scale(0.98, 1.03); } }
-@keyframes bot-cheer { 0%, 100% { transform: none; } 40% { transform: rotate(-125deg); } }
-@keyframes bot-lift { 0%, 100% { transform: none; } 40% { transform: rotate(-24deg); } }
+@keyframes bot-say { to { transform: scale(0.9, 1.8); } }
+@keyframes bot-hop { 0%, 100% { transform: scale(1.05, 0.92); } 45% { transform: translateY(-10%) scale(0.98, 1.03); } }
+@keyframes bot-puff { 0%, 100% { transform: none; } 50% { transform: scale(0.96, 1.08); } }
 @keyframes drop { from { transform: translateY(-1.5rem) scale(0.96); opacity: 0; } }
 
 /* Scroll-linked motion. It follows the finger and never takes over the scrolling. */

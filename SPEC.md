@@ -32,7 +32,7 @@ A restaurant photographs its paper menu and gets a working table-ordering websit
 23. Light and dark mode
 24. A few easter eggs
 25. Search in the menu
-26. Menu helper: an animated chef that suggests dishes with AI. The guest adds them to the cart
+26. Menu helper: an animated buddy that suggests dishes with AI. The guest adds them to the cart
 
 Not today: email receipts, real payments, online two-player games, profit (needs dish costs).
 https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
@@ -221,7 +221,7 @@ Each dish has an `options` list, stored as JSON text:
 - The AI is asked outside the database transaction, so orders never wait for it.
 - The chat is kept on the phone (`rb_chat`) and starts again with a new visit.
 - Suggestions show the dish photos. "Add all to cart" leaves out dishes where the guest has to choose something first. After an answer there are quick replies such as "Make it cheaper"; each one counts as a question.
-- The chef in `web/public/bot/` is cut from the team's picture into four layers: spoon arm, body, free arm and eyes.
+- The buddy is Bhaap, the steam that rises from a brass bowl. It is drawn in `web/public/bot/` as five SVG layers: back of the bowl, steam, eyes, mouth and bowl.
 - Error codes: `bot_off`, `bot_busy`, `bot_too_fast`, `bot_limit`, `bot_failed`
 
 ## Revenue calculator (owner panel)
