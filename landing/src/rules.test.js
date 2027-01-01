@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dice, ease, lookAt, nextSlide, rupees, splitBill, wipeMask } from "./rules.js";
+import { dice, ease, isNewPush, lookAt, nextPlace, nextSlide, pagePlace, rupees, splitBill, wipeMask } from "./rules.js";
 
 test("the wipe starts with the new scene hidden and ends with all of it", () => {
   assert.equal(wipeMask(0), "linear-gradient(to left, #000 -35%, rgb(0 0 0 / 0.6) -17.5%, transparent 0%)");
@@ -44,4 +44,38 @@ test("a close-up at the side never shows what is outside the picture", () => {
 test("the drawn city is the same on every visit", () => {
   const one = dice(7), two = dice(7);
   assert.deepEqual([one(), one()], [two(), two()]);
+});
+
+test("a page comes in, locks, and then goes back under the next one", () => {
+  assert.deepEqual(pagePlace(0, 0), { coming: 0, play: 1, leaving: 0 }); // locked, and nothing more to play
+  assert.deepEqual(pagePlace(1.25, 2), { coming: 0.75, play: 1, leaving: 0 });
+  assert.deepEqual(pagePlace(1.25, 1), { coming: 0, play: 1, leaving: 0.25 });
+  assert.deepEqual(pagePlace(-3, 0), { coming: 1, play: 1, leaving: 0 }); // never more than one screen away
+});
+
+test("a page with a big moment stays locked for one more screen while it plays", () => {
+  assert.deepEqual(pagePlace(2, 2, 1), { coming: 0, play: 0, leaving: 0 });
+  assert.deepEqual(pagePlace(2.5, 2, 1), { coming: 0, play: 0.5, leaving: 0 });
+  assert.deepEqual(pagePlace(3.25, 2, 1), { coming: 0, play: 1, leaving: 0.25 });
+});
+
+test("a push goes to the next place in its direction", () => {
+  const places = [0, 800, 1600, 2300];
+  assert.equal(nextPlace(places, 0, 1), 800);
+  assert.equal(nextPlace(places, 800.6, 1), 1600); // the browser rounds places
+  assert.equal(nextPlace(places, 1599.4, -1), 800);
+  assert.equal(nextPlace(places, 1000, -1), 800); // between two places
+  assert.equal(nextPlace(places, 2300, 1), undefined); // the end: the browser scrolls on
+  assert.equal(nextPlace(places, 0, -1), undefined);
+});
+
+test("one push of the wheel is one page", () => {
+  const push = (delta, time) => ({ delta, time });
+  assert.equal(isNewPush(null, push(4, 0)), true);
+  assert.equal(isNewPush(push(60, 1000), push(52, 1016)), false); // a trackpad that rolls out
+  assert.equal(isNewPush(push(3, 1000), push(3, 1016)), false);
+  assert.equal(isNewPush(push(9, 1000), push(30, 1016)), true); // a second push while it rolls out
+  assert.equal(isNewPush(push(60, 1000), push(-8, 1016)), true); // the other way
+  assert.equal(isNewPush(push(3, 1000), push(3, 1300)), true); // after a rest
+  assert.equal(isNewPush(push(100, 1000), push(100, 1050)), true); // a mouse wheel that keeps turning
 });

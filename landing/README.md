@@ -1,6 +1,6 @@
 # Dineflows landing page
 
-One page about Dineflows, apart from the app in `web/`. It builds to a single `dist/index.html` with the fonts, styles, scripts and drawings inside, so any plain host can serve it.
+One page about Dineflows, apart from the app in `web/`. It builds to `dist/`: one `index.html` with the fonts, styles, scripts and drawings inside, and a `photos` folder. **Upload the whole `dist/` folder.** Any plain host can serve it.
 
 You need Node.js 22.23.4 or newer.
 
@@ -19,7 +19,10 @@ Open `src/team.js` and put the LinkedIn and résumé addresses between the quote
 |---|---|
 | `src/team.js` | The two makers and their links |
 | `src/features.js` | The words of the eight features. Every statement comes from the README or `SPEC.md` of the project |
-| `src/scenes.jsx`, `src/art.jsx`, `src/steam.js` | The pictures, all drawn in code |
+| `src/Meal.jsx`, `src/stages.jsx` | The eight pages that lock, and what each one shows |
+| `src/pages.js` | One push of the wheel is one page |
+| `public/photos/` | Photos and real screens of the app |
+| `src/scenes.jsx`, `src/art.jsx`, `src/steam.js` | The drawn pictures of the hero and the detail pages |
 | `src/Hero.jsx` | The three scenes, the misty wipe and the thumbnails |
 | `src/index.css` | Colours, type and motion |
 | `src/components/ui/` | shadcn/ui components |
@@ -28,3 +31,19 @@ Open `src/team.js` and put the LinkedIn and résumé addresses between the quote
 - Marlo and the ₹ sign come from `web/public/`, so keep both folders side by side when you build.
 - For a screen recording, open the page with `?rec` for a bigger cursor.
 - The design and its reasons: `docs/superpowers/specs/2027-01-01-landing-page-design.md`
+
+## Photos
+All from Unsplash, free to use also for a business and without naming the source ([licence](https://unsplash.com/license)). `-s` files are for phones.
+
+| File | Photo |
+|---|---|
+| `thali` | https://unsplash.com/photos/wClFKcjhNcI |
+| `dal` | https://unsplash.com/photos/bSnw2hGdmHo |
+| `table` | https://unsplash.com/photos/CbrrI9_6czY |
+| `tikka` | https://unsplash.com/photos/WmKXu-bzygo |
+| `fire` | https://unsplash.com/photos/F8xZFOXw0m4 |
+| `hands` | https://unsplash.com/photos/2sRI8UaRvTA |
+| `sweets` | https://unsplash.com/photos/Fgr1G8tEhoI |
+| dishes inside `app-*` | https://unsplash.com/photos/jf7n1gidZ0Q and https://unsplash.com/photos/Kv-3EtUcUC4 |
+
+The `app-*` files are screens of the real app with made-up orders. Take them again when the app looks different.

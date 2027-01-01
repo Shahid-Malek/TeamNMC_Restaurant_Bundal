@@ -5,7 +5,7 @@ import Cursor from "./Cursor.jsx";
 import Detail from "./Detail.jsx";
 import { FEATURES } from "./features.js";
 import Hero from "./Hero.jsx";
-import Meal from "./Meal.jsx";
+import Meal, { goToPage } from "./Meal.jsx";
 import Nav from "./Nav.jsx";
 import Team from "./Team.jsx";
 
@@ -22,6 +22,7 @@ export default function App() {
     const last = now.current;
     if (id === last) return;
     now.current = id;
+    if (!id) goToPage(last); // behind the detail, where nobody sees it
     const change = () => flushSync(() => setShown(id));
     const art = (from ?? cardOf(id ?? last))?.querySelector(".art"); // the card that the picture leaves or goes back to
     if (!document.startViewTransition || !art) return change();

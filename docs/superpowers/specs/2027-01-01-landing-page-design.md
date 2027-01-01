@@ -1,18 +1,18 @@
 # Dineflows landing page: design
 
-Approved on 1 January 2027. Source: a cinematic travel-site prompt ("Krung Travel"), turned into a page for Dineflows.
+Approved on 1 January 2027. Section 3 was redone the same day as pages that lock (see "The scroll section"). Source: a cinematic travel-site prompt ("Krung Travel"), turned into a page for Dineflows.
 
 ## Goal
 One page that shows what Dineflows does and who made it. A visitor should think: "One photo, and the whole restaurant runs from it." There is no live demo, so the page never offers one.
 
 ## Decisions
-- **Place:** `landing/`, apart from the app. It builds to one `index.html` with fonts, styles and scripts inside.
+- **Place:** `landing/`, apart from the app. It builds to one `index.html` with fonts, styles and scripts inside, and a `photos` folder next to it.
 - **Stack:** Vite, React, Tailwind 4 and shadcn/ui. React is only in this folder. The app in `web/` stays without it.
-- **Pictures:** every picture is drawn in code. The steam is a texture computed in the browser. Marlo is the drawing from `web/public/bot/`.
+- **Pictures:** the hero and the detail pages are drawn in code. The scroll section uses free photos and real screens of the app. The steam is a texture computed in the browser. Marlo is the drawing from `web/public/bot/`.
 - **Look:** peach `#f7d9c6` to `#fdf0e7`, mauve sunset, Urbanist and Gilda Display, as in the prompt. From `theme.css`: terracotta `#C2410C` for the main button, teal `#0F766E` for staff, the status colours, and the eight-pointed jali star.
 - **No files from other companies:** the fonts are inside the page.
 - **No made-up facts:** no ratings, reviews, prices of Dineflows, bookings or customers.
-- **Motion:** never takes over scrolling, stops with "reduce motion", and the moving hero has a pause button.
+- **Motion:** in the scroll section one push is one page, because that was asked for. Nowhere else does motion touch the scrolling. It stops with "reduce motion", and the moving hero has a pause button.
 
 ## The page
 1. **Nav.** Logo, "How it works", "Team", and a GitHub pill. Clear over the hero, solid peach after 30% of the screen height.
@@ -25,9 +25,31 @@ One page that shows what Dineflows does and who made it. A visitor should think:
    | 3 | KITCHEN / IN SYNC | Kitchen pass from below, with order tickets, pans and lamps | For the kitchen | top, tickets |
 
    Three round thumbnails on thin rings at 85.5% of the width. The clouds of the prompt are steam here. One white bar holds one sentence and one button, **See how it works**.
-3. **One meal, start to finish.** Eight cards in the order of a visit: menu photo, table code, Marlo, order, kitchen, games, split bill, loyalty card. A pill names who uses it.
-4. **Detail page.** The picture flies from the card. Three square close-ups move the main picture to that spot. Name, text, four facts, a GitHub button and the next four cards. The bill page has a working split with the app's own rule. Each detail has its own address, so Back works.
+3. **One meal, start to finish.** Eight full-screen pages in the order of a visit: menu photo, table code, Marlo, order, kitchen, games, split bill, loyalty card. Each page locks, and the next one takes its place. See "The scroll section".
+4. **Detail page.** It opens from **Look closer** on a page. Between details the picture flies from the card. Three square close-ups move the main picture to that spot. Name, text, four facts, a GitHub button and the next four cards. The bill page has a working split with the app's own rule. Each detail has its own address, so Back works.
 5. **Team.** Shahid Malek and Saad Shaikh, each with LinkedIn, GitHub and résumé. Links that are not known yet show "soon" and are not clickable. They are filled in `src/team.js`.
+
+## The scroll section
+The answers of the user: free photos and the real app; "hot and loud"; all three big moments, each on its own page; separate scenes and not one journey.
+
+**In one sentence:** it's the site where a paper menu gets scanned and lands in the phone while you scroll.
+
+| Page | Feeling | What moves | Colour | How it comes in |
+|---|---|---|---|---|
+| Menu from a photo | Surprise. **The peak** | A red beam reads the paper, and the dishes fly into the phone | Turmeric | Slides up |
+| A code on every table | Arriving | The phone rises next to the code | Magenta | Circle opens |
+| Ask Marlo | Hunger | A full thali turns | Chilli red | Slides up |
+| Order your way | Appetite, close up | Slow zoom into the tikka | Char | Opens like a door |
+| The kitchen knows | Heat | The ticket flies from the phone to the kitchen screen | Fire | Slides up |
+| Play while you wait | Play | The wheel of the app spins | Mint | Slanted wipe |
+| Split the bill | Relief | The bill tears into three shares | Tomato | Slides up |
+| Come back for the stamp | Warm goodbye | The card turns over | Plum | Circle opens |
+
+- The three big moments (menu, kitchen, bill) keep their page locked for one screen more. So there are 11 stops for 8 pages.
+- Everything follows the scroll position, in both directions. CSS does the movement, from three numbers for each page.
+- Fingers and keys use the scroll stops of the browser. A mouse wheel cannot: one tick is too short, and the browser jumps back. So `src/pages.js` turns one push into one page (1 second, 1.8 for a big moment). Zoom, sideways scrolling and the detail pages are left alone.
+- On a low screen (under 600 px) and with "reduce motion" nothing locks. The pages are normal sections that show the end of their scene.
+- The screens were photographed in the running app with made-up orders. The photos in them are free photos too.
 
 ## Left out of the prompt, and why
 - Booking bar, calendar and guest pop-ups: nothing to book, and the hero has one clear button.
@@ -38,7 +60,7 @@ One page that shows what Dineflows does and who made it. A visitor should think:
 - A soft shade sits behind the caption, because white on the sunset was hard to read.
 
 ## Sizes
-Up to 1000 px: no nav links, two columns of cards, details in one column. Up to 640 px: logo and GitHub only, titles wrap within 80vw, no caption or connector, the button fills the bar. Never any sideways scrolling.
+Up to 1000 px: no nav links, details in one column. On a tall screen the scroll pages have the words above and the scene below. Up to 640 px: logo and GitHub only, titles wrap within 80vw, no caption or connector, the button fills the bar. Never any sideways scrolling.
 
 ## Tests
-`npm test` covers the rules that can be wrong without anybody seeing it: the wipe mask, the slide order, the bill split and the content (ids, close-ups, links). Everything else is checked in a real browser at 1440, 1024, 768, 390 and 360 px.
+`npm test` covers the rules that can be wrong without anybody seeing it: the wipe mask, the slide order, the bill split, the place of each scroll page, what counts as one push of the wheel, and the content (ids, close-ups, links). Everything else is checked in a real browser at widths from 320 to 2560 px, upright and sideways.

@@ -61,7 +61,7 @@ function Page({ feature: { id, name, who, about, closeups, facts }, open }) {
       </div>
 
       <h3 className="mt-20 mb-7 font-serif text-[clamp(24px,2.3vw,34px)]">What happens next</h3>
-      <Cards features={next} open={open} rise={false} />
+      <Cards features={next} open={open} />
     </div>
   );
 }
@@ -77,7 +77,7 @@ export default function Detail({ feature, open }) {
         ref={page} showCloseButton={false}
         className="inset-0 block h-dvh w-full max-w-none translate-none overflow-x-clip overflow-y-auto rounded-none border-0 bg-[linear-gradient(var(--peach)_180px,#fff_470px)] p-0 sm:max-w-none"
         onOpenAutoFocus={(event) => { event.preventDefault(); page.current.focus(); }}
-        onCloseAutoFocus={(event) => { event.preventDefault(); document.querySelector(`.meal [data-card="${last.current}"]`)?.focus({ preventScroll: true }); }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); document.querySelector(`.meal [data-card="${last.current}"] .more`)?.focus({ preventScroll: true }); }}
       >
         {feature && <><Nav onHome={() => open(null)} /><Page key={feature.id} feature={feature} open={open} /></>}
       </DialogContent>
