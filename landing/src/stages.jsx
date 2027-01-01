@@ -134,7 +134,7 @@ const Bill = () => (
   </div>
 );
 
-const Split = () => <><div className="cloth"><Full name="hands" /></div><Bill /></>;
+const Split = () => <><div className="cloth"><Full name="dinner" /></div><Bill /></>;
 
 const Loyalty = () => (
   <>

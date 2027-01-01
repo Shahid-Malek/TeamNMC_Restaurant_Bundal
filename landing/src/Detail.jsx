@@ -4,14 +4,12 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Art, STAR } from "./art.jsx";
-import Cards from "./Cards.jsx";
+import Cards, { Ribbon } from "./Cards.jsx";
 import { FEATURES, SEEN } from "./features.js";
 import Nav from "./Nav.jsx";
 import Split from "./Split.jsx";
 import { lookAt } from "./rules.js";
 import { REPO } from "./team.js";
-
-const PART = { Owner: "For the owner", Guest: "For the guests", Kitchen: "For the kitchen" };
 
 function Page({ feature: { id, name, who, about, closeups, facts }, open }) {
   const [near, setNear] = useState(null); // the close-up that the picture shows
@@ -24,15 +22,13 @@ function Page({ feature: { id, name, who, about, closeups, facts }, open }) {
         <BreadcrumbList className="text-[13px] font-medium text-ink">
           <BreadcrumbItem><BreadcrumbLink href="./" className="underline-offset-4 hover:underline" onClick={(event) => { event.preventDefault(); open(null); }}>Home</BreadcrumbLink></BreadcrumbItem>
           <BreadcrumbSeparator />
-          <BreadcrumbItem>{PART[who]}</BreadcrumbItem>
-          <BreadcrumbSeparator />
           <BreadcrumbItem><BreadcrumbPage className="text-muted">{name}</BreadcrumbPage></BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
 
       <div className="mt-6 grid items-start gap-[clamp(28px,4.5vw,72px)] min-[1001px]:grid-cols-[1.18fr_1fr]">
         <div className="min-w-0">
-          <div className="picture"><div style={{ transform: `scale(${scale}) translate(${-x / SEEN.width * 100}%, ${-y / SEEN.height * 100}%)` }}><Art id={id} view={`0 0 ${SEEN.width} ${SEEN.height}`} /></div></div>
+          <div className="picture"><div style={{ transform: `scale(${scale}) translate(${-x / SEEN.width * 100}%, ${-y / SEEN.height * 100}%)` }}><Art id={id} view={`0 0 ${SEEN.width} ${SEEN.height}`} /></div><Ribbon who={who} /></div>
           <div className="detail-rise mt-4 grid grid-cols-3 gap-4">
             {closeups.map((closeup, i) => (
               <button key={closeup.text} type="button" className="closeup" style={{ "--n": i }} aria-pressed={near === closeup} onClick={() => setNear(near === closeup ? null : closeup)}>

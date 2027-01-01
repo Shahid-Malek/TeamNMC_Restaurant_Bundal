@@ -1,13 +1,11 @@
 import { useEffect, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { opens } from "./Cards.jsx";
+import { opens, Ribbon } from "./Cards.jsx";
 import { FEATURES } from "./features.js";
 import { lockWheel } from "./pages.js";
 import { pagePlace } from "./rules.js";
 import { SCENES } from "./stages.jsx";
-
-const PART = { Owner: "For the owner", Guest: "For the guests", Kitchen: "For the kitchen" };
 
 /** The pages in order. `start` is how many screens of scrolling come before, `extra` how many more it stays locked. */
 let start = 0;
@@ -82,13 +80,11 @@ export default function Meal({ open }) {
                 <div className="words">
                   <h3 className="loud">{name}</h3>
                   <p className="mt-[2.2svh] text-[clamp(18px,1.75vw,30px)] leading-snug font-semibold">{line}</p>
-                  <div className="mt-[3.2svh] flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <Button asChild className="more h-[54px] rounded-2xl bg-(--say) px-7 text-[16px] font-bold text-(--on) hover:bg-(--say) hover:opacity-85 has-[>svg]:px-6 max-[1000px]:h-12">
-                      <a href={`#/${id}`} aria-label={`Look closer: ${name}`} onClick={opens(open, id)}>Look closer <ArrowRight className="size-5" /></a>
-                    </Button>
-                    <span className="text-[15px] font-semibold">{PART[who]}</span>
-                  </div>
+                  <Button asChild className="more mt-[3.2svh] h-[54px] rounded-2xl bg-(--say) px-7 text-[16px] font-bold text-(--on) hover:bg-(--say) hover:opacity-85 has-[>svg]:px-6 max-[1000px]:h-12">
+                    <a href={`#/${id}`} aria-label={`Look closer: ${name}`} onClick={opens(open, id)}>Look closer <ArrowRight className="size-5" /></a>
+                  </Button>
                 </div>
+                <Ribbon who={who} />
               </div>
             </li>
           ))}

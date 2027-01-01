@@ -29,7 +29,7 @@ function Phone({ x, y, width, screen, turn = 0 }) {
   );
 }
 
-const Paper = () => <><Photo name="paper" x={-400} y={-190} width={1090} height={727} /><Phone x={22} y={34} width={138} screen="menu" turn={-5} /></>;
+const Paper = () => <><Photo name="paper" x={-182} y={-190} width={872} height={727} /><Phone x={22} y={34} width={138} screen="menu" turn={-5} /></>;
 
 const TableCode = () => (
   <>
@@ -62,7 +62,7 @@ const Order = () => <><Photo name="tikka" x={-420} y={-20} width={1000} height={
 
 const Kitchen = () => (
   <>
-    <Photo name="pans" x={-330} y={-10} width={830} height={553} />
+    <Photo name="prep" x={-250} width={881} height={536} />
     <Shade x={12} y={108} width={382} height={238} rx={11} />
     <rect x={10} y={92} width={386} height={252} rx={11} fill="#0c0b0d" stroke="#6b656c" strokeWidth=".8" />
     <Photo name="app-kitchen-after" x={16} y={98} width={374} height={240.9} />
@@ -83,7 +83,7 @@ const Games = () => (
   </>
 );
 
-const Bill = () => <><Photo name="hands" x={-250} width={868} height={536} /><Phone x={116} y={14} width={174} screen="split" turn={-3} /></>;
+const Bill = () => <><Photo name="dinner" x={-250} width={856} height={536} /><Phone x={116} y={14} width={174} screen="split" turn={-3} /></>;
 
 const Loyalty = () => (
   <>

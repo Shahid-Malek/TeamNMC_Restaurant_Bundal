@@ -10,7 +10,7 @@ const links = (linkedin, github, resume) => [
 
 export const TEAM = [
   {
-    name: "Shahid Malek",
+    name: "MD. SHAHID MALEK",
     links: links(
       "", // LinkedIn, such as https://www.linkedin.com/in/name
       "https://github.com/Shahid-Malek",
@@ -18,7 +18,7 @@ export const TEAM = [
     ),
   },
   {
-    name: "Saad Shaikh",
+    name: "SAAD SHAIKH",
     links: links(
       "", // LinkedIn
       "https://github.com/saadshaikhh09",

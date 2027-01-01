@@ -8,7 +8,7 @@ One page that shows what Dineflows does and who made it. A visitor should think:
 ## Decisions
 - **Place:** `landing/`, apart from the app. It builds to one `index.html` with fonts, styles and scripts inside, and a `photos` folder next to it.
 - **Stack:** Vite, React, Tailwind 4 and shadcn/ui. React is only in this folder. The app in `web/` stays without it.
-- **Pictures:** free photos and real screens of the app, everywhere. Only Marlo in the footer is drawn, and he comes from `web/public/bot/`. The drawings of the first version are gone, because they looked computer-made.
+- **Pictures:** free photos and real screens of the app, everywhere. No photo shows a person: only dishes, tables and kitchens. Only Marlo in the footer is drawn, and he comes from `web/public/bot/`. The drawings of the first version are gone, because they looked computer-made.
 - **Look:** peach `#f7d9c6` to `#fdf0e7`, mauve sunset, Urbanist and Gilda Display, as in the prompt. From `theme.css`: terracotta `#C2410C` for the main button, teal `#0F766E` for staff, the status colours, and the eight-pointed jali star.
 - **No files from other companies:** the fonts are inside the page.
 - **No made-up facts:** no ratings, reviews, prices of Dineflows, bookings or customers.
@@ -20,14 +20,14 @@ One page that shows what Dineflows does and who made it. A visitor should think:
 
    | # | Title | Photo |
    |---|---|---|
-   | 1 | FROM PAPER TO PLATE | Friends laughing over a full table |
-   | 2 | ORDER AT THE TABLE | Four friends in bright clothes, sharing plates |
-   | 3 | KITCHEN IN SYNC | A smiling cook in red, throwing dough at a stall |
+   | 1 | FROM PAPER TO PLATE | A full table from above: curry, naan, yellow rice |
+   | 2 | ORDER AT THE TABLE | A paratha and samosas on a blue table |
+   | 3 | KITCHEN IN SYNC | Steel bowls of tomato, onion and herbs, ready to cook |
 
-   The faces are in the upper half, so the words stand below: the title, one line, and one button, **See how it works**. Nothing else is on the button. Three round thumbnails choose a scene, and a chosen scene stays. Nothing follows the mouse, there is no pause button, and the hero scrolls freely.
+   The words stand below, on a dark shade: the title, one line, and one button, **See how it works**. Nothing else is on the button. Three round thumbnails choose a scene, and a chosen scene stays. Nothing follows the mouse, there is no pause button, and the hero scrolls freely.
 3. **One meal, start to finish.** Eight full-screen pages in the order of a visit: menu photo, table code, Marlo, order, kitchen, games, split bill, loyalty card. Each page locks, and the next one takes its place. See "The scroll section".
 4. **Detail page.** It opens from **Look closer** on a page. Between details the picture flies from the card. Three square close-ups move the main picture to that spot. Name, text, four facts, a GitHub button and the next four cards. The bill page has a working split with the app's own rule. Each detail has its own address, so Back works.
-5. **Team.** Shahid Malek and Saad Shaikh, each with LinkedIn, GitHub and résumé. Links that are not known yet show "soon" and are not clickable. They are filled in `src/team.js`.
+5. **Team.** MD. SHAHID MALEK and SAAD SHAIKH, in capitals, each with LinkedIn, GitHub and résumé. Links that are not known yet show "soon" and are not clickable. They are filled in `src/team.js`. At the end stands a round button with an arrow that keeps rising. It leads back to the top. There is no footer text.
 
 ## The scroll section
 The answers of the user: free photos and the real app; "hot and loud"; all three big moments, each on its own page; separate scenes and not one journey.
@@ -45,6 +45,7 @@ The answers of the user: free photos and the real app; "hot and loud"; all three
 | Split the bill | Relief | The bill tears into three shares | Tomato | Slides up |
 | Come back for the stamp | Warm goodbye | The card turns over, and the sixth star lands on it | Plum | Circle opens |
 
+- **A ribbon across the corner** says who a page is for: Owner (indigo), Guest (terracotta) or Kitchen (teal). On a page it is below at the right, because the nav is above. The detail pictures and the small cards have it above at the right.
 - The big moments (menu, table code, kitchen, bill, stamp) keep their page locked for one screen more. So there are 13 stops for 8 pages.
 - **The code builds itself:** the three corner squares are there first, and the other squares fill in with the scroll, on the table and in the camera of the phone. Then the menu opens. The finished code is real.
 - **Two taps:** on "Order your way" a finger presses the plus of Paneer Tikka, the dish opens, and it presses "Half". It repeats every 6.5 seconds. All screens are from the running app.

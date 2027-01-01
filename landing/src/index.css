@@ -50,15 +50,12 @@
   .nav-link::after { content: ""; @apply absolute inset-x-0 bottom-1 h-[1.5px] bg-current; transform: scaleX(0); transform-origin: right; transition: transform .45s var(--out); }
   .nav-link:hover::after { transform: none; transform-origin: left; }
 
-  /* Hero. The faces are in the upper half of the photos, so the words stand below. */
+  /* Hero */
   .hero { --low: clamp(26px, 7vh, 64px); --go: 60px; --top: linear-gradient(rgb(30 10 4 / .7), rgb(30 10 4 / .6) 9%, rgb(30 10 4 / 0) 24%); @apply relative h-screen overflow-hidden bg-[#1a0a05]; min-height: 340px; }
   .slide { @apply absolute inset-0 overflow-hidden; }
   .slide::after { content: ""; @apply absolute inset-0; background: var(--top), radial-gradient(72% 92% at 8% 100%, rgb(30 10 4 / .88), rgb(30 10 4 / .74) 50%, rgb(30 10 4 / .4) 74%, rgb(30 10 4 / 0)), linear-gradient(rgb(30 10 4 / 0) 72%, rgb(30 10 4 / .5)); }
   .photo { @apply absolute inset-0; will-change: transform; }
   .photo img { @apply size-full max-w-none object-cover; }
-  .photo-laugh img { object-position: 50% 12%; }
-  .photo-share img { object-position: 60% 0; }
-  .photo-cook img { object-position: 50% 18%; }
   .pitch { @apply absolute z-1 text-white; left: var(--side); right: var(--side); bottom: calc(var(--low) + var(--go) + clamp(16px, 3.2vh, 30px)); }
   .title { @apply w-fit uppercase; font-size: clamp(40px, min(8vw, 13.5vh), 168px); font-weight: 850; line-height: .88; letter-spacing: -.035em; }
   .pitch-line { @apply w-fit font-semibold; margin-top: clamp(10px, 2vh, 20px); max-width: 34em; font-size: clamp(16px, 1.45vw, 22px); line-height: 1.35; }
@@ -79,6 +76,22 @@
   .card::after { content: ""; @apply pointer-events-none absolute inset-0 rounded-xl; background: linear-gradient(transparent 56%, rgb(32 14 18 / .55) 74%, rgb(32 14 18 / .86)); }
   .card:hover { transform: translateY(-6px); box-shadow: 0 24px 46px rgb(110 60 50 / .3); }
   .card:hover .art svg { transform: scale(1.07); }
+
+  /* A banner across a corner. Its box is a square in that corner, and the cloth goes from edge to edge. */
+  .ribbon { --size: 116px; @apply pointer-events-none absolute top-0 right-0 z-2 overflow-hidden; width: var(--size); height: var(--size); }
+  .ribbon span { @apply absolute grid place-items-center font-extrabold text-white uppercase; left: 50%; top: 50%; width: 150%; height: calc(var(--size) * .28); font-size: calc(var(--size) * .145); letter-spacing: .06em; translate: -50% -50%; transform: rotate(45deg) translateY(calc(var(--size) * -.16)); background: var(--cloth); border-block: 2px solid #fff; box-shadow: 0 3px 10px rgb(0 0 0 / .35); }
+  .ribbon[data-who="Owner"] { --cloth: #3b3a9c; }
+  .ribbon[data-who="Guest"] { --cloth: var(--brand); }
+  .ribbon[data-who="Kitchen"] { --cloth: var(--staff); }
+  /* On a scroll page the nav is above, so it crosses the corner below. It follows the edge that a phone really shows. */
+  .page .ribbon { --size: clamp(112px, 11vmax, 190px); top: calc(100dvh - var(--size)); }
+  .page .ribbon span { transform: rotate(-45deg) translateY(calc(var(--size) * .16)); }
+
+  /* Back to top: the arrow leaves above, and the next one comes from below. */
+  .to-top { @apply relative mb-10 grid size-18 place-items-center overflow-hidden rounded-full bg-brand text-white; transition: transform .4s var(--out); }
+  .to-top:hover { transform: translateY(-6px); }
+  .to-top svg { @apply size-8; grid-area: 1 / 1; animation: rise 1.8s var(--ease) infinite; }
+  .to-top svg + svg { animation-name: follow; transform: translateY(72px); }
 
   /* One meal: a screen for each feature. A page locks at the top, and the next one takes its place.
      `--coming` goes from 1 to 0 while a page comes in, `--play` from 0 to 1 while its big moment plays, `--leaving` from 0 to 1 while the next page covers it. */
@@ -116,7 +129,8 @@
   .page :focus-visible { outline-color: var(--say); }
   .shade { @apply absolute inset-0; background: linear-gradient(90deg, rgb(from var(--ground) r g b / .9) 12%, rgb(from var(--ground) r g b / .62) 38%, rgb(from var(--ground) r g b / 0) 62%); }
 
-  .track { @apply pointer-events-none sticky top-0 z-1 h-0; }
+  .track { @apply pointer-events-none sticky top-0 z-1 h-0; transition: opacity .3s; }
+  html:not([data-tone]) .track { @apply opacity-0; } /* after the last page it would stand in the team section */
   .track i { @apply absolute grid gap-2.5; left: calc(var(--side) / 2); top: calc(50svh + var(--nav) / 2); translate: -50% -50%; }
   .track b { @apply size-1.5 rounded-full bg-white/70; box-shadow: 0 0 0 1px rgb(0 0 0 / .18); }
   .track i::after { content: ""; @apply absolute top-0 left-0 size-1.5 rounded-full bg-white; outline: 2px solid var(--ink); scale: 1.7; transform: translateY(calc(var(--at, 0) * 16px / 1.7)); transition: transform .5s var(--out); }
@@ -185,7 +199,7 @@
   .tablet img { @apply h-auto w-full rounded-[1.4cqw]; }
   .tablet .after { @apply absolute; inset: 1.5cqw; width: calc(100% - 3cqw); opacity: clamp(0, (var(--play) - .86) / .1, 1); }
   /* It hangs in the air and never stands still. When it sends the order, it kicks back. */
-  .pass .phone { --send: sin(clamp(0, var(--play) * 2.6, 1) * 180deg); @apply absolute right-0 bottom-[-5cqw]; width: 26cqw; transform: translate(calc(var(--send) * 3cqw), calc(var(--coming) * 30cqw + var(--send) * 2cqw)) rotate(calc(4deg + var(--send) * 11deg)); animation: float 2.6s ease-in-out infinite alternate; }
+  .pass .phone { --send: sin(clamp(0, var(--play) * 2.6, 1) * 180deg); @apply absolute right-[2cqw] bottom-[-1cqw]; width: 26cqw; transform: translate(calc(var(--send) * 3cqw), calc(var(--coming) * 30cqw + var(--send) * 2cqw)) rotate(calc(4deg + var(--send) * 11deg)); animation: float 2.6s ease-in-out infinite alternate; }
   .page[data-near="false"] .phone { animation: none; }
   /* It ends exactly where the real ticket is on the screen: 1.4% and 25% into it, and 31.5% of its width. */
   .flying { --fly: clamp(0, (var(--play) - .06) / .78, 1); @apply absolute; left: 2.57cqw; top: 14.2cqw; width: 24.9cqw; border-radius: 1.2cqw; transform-origin: 0 0; transform: translate(calc((1 - var(--fly)) * 73.5cqw), calc((1 - var(--fly)) * 14cqw - sin(var(--fly) * 180deg) * 17cqw)) rotate(calc((1 - var(--fly)) * 5deg - sin(var(--fly) * 180deg) * 14deg)) scale(calc(.82 + .18 * var(--fly) + sin(var(--fly) * 180deg) * .5)); opacity: calc(min(1, var(--play) * 14) * (1 - clamp(0, (var(--play) - .96) / .04, 1))); box-shadow: 0 1.6cqw 3cqw rgb(0 0 0 / .6); }
@@ -267,6 +281,7 @@
     .thumb { @apply size-11; }
     .thumb + .thumb { margin-left: -12px; }
     .thumb[aria-pressed="true"] { @apply z-1; }
+    .card .ribbon { --size: 86px; }
     .card::after { background: linear-gradient(transparent 30%, rgb(32 14 18 / .72) 62%, rgb(32 14 18 / .9)); }
   }
   @media (height < 600px) {
@@ -274,6 +289,7 @@
     .meal ol::after { @apply hidden; }
     .page { position: static; height: auto; margin-bottom: 0; }
     .page-in { min-height: max(100svh, 420px); }
+    .page .ribbon { top: auto; bottom: 0; }
   }
   @media (prefers-reduced-motion: reduce) { .meal ol::after { @apply hidden; } .page { position: static; margin-bottom: 0; } .stop, .track { @apply hidden; } }
 }
@@ -301,6 +317,8 @@
   53% { opacity: 1; transform: translate(7.1cqw, 109.8cqw); }
   60%, 100% { opacity: 0; transform: translate(7.1cqw, 109.8cqw) scale(1.5); }
 }
+@keyframes rise { 0%, 35% { transform: none; } 75%, 100% { transform: translateY(-72px); } }
+@keyframes follow { 0%, 35% { transform: translateY(72px); } 75%, 100% { transform: none; } }
 @keyframes lift-in { from { opacity: 0; transform: translateY(26px); } }
 
 /* From a card to its detail and back: the browser moves the picture. */

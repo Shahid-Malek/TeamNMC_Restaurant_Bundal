@@ -28,7 +28,7 @@ test("every close-up is inside the part of the picture that a detail shows", () 
 });
 
 test("both makers have all three links, each one real or empty", () => {
-  assert.deepEqual(TEAM.map(({ name }) => name), ["Shahid Malek", "Saad Shaikh"]);
+  assert.deepEqual(TEAM.map(({ name }) => name), ["MD. SHAHID MALEK", "SAAD SHAIKH"]);
   for (const { links } of TEAM) {
     assert.deepEqual(links.map(({ label }) => label), ["LinkedIn", "GitHub", "Résumé"]);
     for (const { href } of links) assert.match(href, /^($|https:\/\/)/);

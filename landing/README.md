@@ -33,22 +33,21 @@ Open `src/team.js` and put the LinkedIn and résumé addresses between the quote
 - The design and its reasons: `docs/superpowers/specs/2027-01-01-landing-page-design.md`
 
 ## Photos
-All from Unsplash, free to use also for a business and without naming the source ([licence](https://unsplash.com/license)). `-s` files are for phones, `-t` files for the round thumbnails.
+All from Unsplash, free to use also for a business and without naming the source ([licence](https://unsplash.com/license)). `-s` files are for phones, `-t` files for the round thumbnails. No photo shows a person: only dishes, tables and kitchens.
 
 | File | Photo |
 |---|---|
-| `laugh` | https://unsplash.com/photos/xzPq2pQxAFk |
-| `share` (made brighter) | https://unsplash.com/photos/g6FKXPq0SI0 |
-| `cook` | https://unsplash.com/photos/GlSIfzQVvN0 |
-| `paper` | https://unsplash.com/photos/aVCyDXjU5rs |
-| `pans` | https://unsplash.com/photos/bl4YpBZKZqM |
+| `spread` | https://unsplash.com/photos/gNgQzetQsmw |
+| `samosa` (wide file mirrored) | https://unsplash.com/photos/ACVu-cqSmw4 |
+| `prep` (people cut off) | https://unsplash.com/photos/5Pb1geHI0uk |
+| `paper` (people cut off) | https://unsplash.com/photos/aVCyDXjU5rs |
 | `thali` | https://unsplash.com/photos/wClFKcjhNcI |
 | `dal` | https://unsplash.com/photos/bSnw2hGdmHo |
 | `table` | https://unsplash.com/photos/CbrrI9_6czY |
 | `tikka` | https://unsplash.com/photos/WmKXu-bzygo |
 | `fire` | https://unsplash.com/photos/F8xZFOXw0m4 |
-| `hands` | https://unsplash.com/photos/2sRI8UaRvTA |
-| `sweets` | https://unsplash.com/photos/Fgr1G8tEhoI |
+| `dinner` | https://unsplash.com/photos/YNMLJcE9sdk |
+| `sweets` (people cut off) | https://unsplash.com/photos/Fgr1G8tEhoI |
 | dishes inside `app-*` | https://unsplash.com/photos/jf7n1gidZ0Q and https://unsplash.com/photos/Kv-3EtUcUC4 |
 
 The `app-*` files are screens of the real app with made-up orders. Take them again when the app looks different.
