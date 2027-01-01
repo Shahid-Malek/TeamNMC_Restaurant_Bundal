@@ -40,7 +40,7 @@ Built by **Team NMC** at the Bundals hackathon.
 - **Scan and order.** The QR code of an open table opens its menu straight away.
 - **Find a dish.** Search, veg and non-veg filters, price filters, Popular and Recommended marks.
 - **Make it yours.** Size, spice, extras and a note for the kitchen, with a live price.
-- **AI menu helper.** An animated chef suggests dishes for a wish such as "Dinner for 4, veg and non-veg". It understands budgets and diets, and answers in the guest's language.
+- **AI menu helper.** Bhaap, an animated steam buddy, suggests dishes for a wish such as "Dinner for 4, veg and non-veg". It understands budgets and diets, and answers in the guest's language.
 - **Follow the order** live, or call a waiter with one tap.
 - **Play while waiting.** Tic-tac-toe, snake, a reaction game, and a wheel that can win up to 10% off.
 - **Split the bill.** Everybody can pay their own share on their own phone.
@@ -270,7 +270,7 @@ There are 320 backend tests and 5 web tests. They need no AI keys and cost nothi
 ├── web/
 │   ├── src/pages/        Order, kitchen, owner and card pages
 │   ├── src/*.js          What the pages do
-│   └── public/           Theme, fonts, games, review page and chef pictures
+│   └── public/           Theme, fonts, games, review page and menu helper pictures
 ├── docs/                 Demo plan, build plans and screenshots
 └── SPEC.md               Full specification
 ```

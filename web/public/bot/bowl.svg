@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="28 14 144 184" width="144" height="184">
+  <defs>
+    <radialGradient id="g" cx=".34" cy=".26" r=".85"><stop offset="0" stop-color="#FFE9AE"/><stop offset=".5" stop-color="#EDB545"/><stop offset="1" stop-color="#A86C18"/></radialGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="edge" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+    <clipPath id="c"><path d="M32 140C34 149 166 149 168 140C168 176 138 193 100 193S32 176 32 140Z"/></clipPath>
+  </defs>
+  <path d="M32 140C34 149 166 149 168 140C168 176 138 193 100 193S32 176 32 140Z" fill="url(#g)"/>
+  <g clip-path="url(#c)">
+    <path d="M32 140C34 149 166 149 168 140C168 176 138 193 100 193S32 176 32 140Z" fill="none" stroke="#3A1606" stroke-opacity=".28" stroke-width="12" filter="url(#edge)" transform="translate(-3 -4)"/>
+    <ellipse cx="62" cy="164" rx="6" ry="17" fill="#fff" opacity=".6" filter="url(#soft)" transform="rotate(-28 62 164)"/>
+  </g>
+  <path d="M32 140C36 151 164 151 168 140" fill="none" stroke="#FFEDBC" stroke-width="4" stroke-linecap="round"/>
+</svg>

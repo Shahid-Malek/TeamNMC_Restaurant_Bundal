@@ -1,4 +1,4 @@
-// The menu helper: an animated chef above the bottom bar, and a chat that suggests dishes.
+// The menu helper: Bhaap, an animated buddy, above the bottom bar, and a chat that suggests dishes.
 // It lives outside #app, because that is rebuilt every time something at the table changes.
 import { draw, h, money, openDialog, picture, toast } from "./lib.js";
 
@@ -8,11 +8,11 @@ const KEPT = 20; // messages kept on this phone
 const EXAMPLES = ["Dinner for 4, veg and non-veg", "Something light", "Under ₹500 for 2"];
 const FOLLOW_UPS = ["Make it cheaper", "Less spicy", "Only veg"];
 
-/** The chef in four layers, back to front. styles.css moves them. */
-const chef = () => h("span", { class: "bot", "data-mood": "idle", "aria-hidden": "true" },
+/** Bhaap, the steam that rises from a brass bowl. Layers from back to front; styles.css moves them. */
+const layer = (part) => h("img", { class: `bot-${part}`, src: `/bot/${part}.svg`, alt: "", width: 144, height: 184, draggable: "false" });
+const buddy = () => h("span", { class: "bot", "data-mood": "idle", "aria-hidden": "true" },
   h("span", { class: "bot-shadow" }),
-  h("span", { class: "bot-figure" }, ["spoon", "body", "arm", "eyes"].map((part) =>
-    h("img", { class: `bot-${part}`, src: `/bot/${part}.webp`, alt: "", width: 320, height: 432, draggable: "false" }))),
+  h("span", { class: "bot-figure" }, layer("back"), h("span", { class: "bot-rise" }, ["steam", "eyes", "mouth"].map(layer)), layer("bowl")),
   h("span", { class: "bot-dots" }, h("i"), h("i"), h("i")));
 
 /** `page` is what order.js lends: its state, server calls, prices and cart. */
@@ -28,7 +28,7 @@ export function createBot(page) {
   let calmDown;
 
   const button = h("button", { id: "bot", class: "bot-button", hidden: true, "aria-label": "Menu helper: get ideas for your table", onclick: open },
-    chef(), h("span", { class: "bot-label" }, "Ask me"));
+    buddy(), h("span", { class: "bot-label" }, "Ask me"));
   document.body.append(button);
 
   function fresh() {
@@ -40,7 +40,7 @@ export function createBot(page) {
     localStorage.setItem(KEY, JSON.stringify(chat));
   }
 
-  /** Every chef on the page shows the same mood. After `time` it is calm again, or thinking if the AI is still busy. */
+  /** Every buddy on the page shows the same mood. After `time` it is calm again, or thinking if the AI is still busy. */
   function mood(name, time) {
     clearTimeout(calmDown);
     for (const figure of document.querySelectorAll(".bot")) {
@@ -66,7 +66,7 @@ export function createBot(page) {
     log = h("div", { class: "bot-log", tabindex: "0", role: "region", "aria-label": "Chat" });
     spoken = h("p", { class: "sr-only", role: "status" });
     sheet = openDialog("Menu helper", h("div", { class: "flex min-h-0 grow flex-col" },
-      h("div", { class: "bot-stage" }, h("div", { class: "jali" }), chef()),
+      h("div", { class: "bot-stage" }, h("div", { class: "jali" }), buddy()),
       log, spoken,
       h("form", { class: "grid gap-2 border-t border-line py-3", onsubmit: send },
         h("div", { class: "flex gap-2" }, input, h("button", { class: "btn-main shrink-0" }, "Send")),
@@ -81,7 +81,7 @@ export function createBot(page) {
     if (!log) return;
     lists = [];
     const last = chat.messages.at(-1);
-    sheet.classList.toggle("bot-started", Boolean(last)); // a smaller chef leaves more room for the answer
+    sheet.classList.toggle("bot-started", Boolean(last)); // a smaller buddy leaves more room for the answer
     const chips = (texts) => h("div", { class: "flex flex-wrap gap-2" }, texts.map((text) =>
       h("button", { class: "btn", onclick: page.asDiner(() => say(text)) }, text)));
     draw(log,
