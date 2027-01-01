@@ -3,3 +3,4 @@ uvicorn
 segno
 pytest
 httpx2
+pillow

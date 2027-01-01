@@ -86,8 +86,8 @@ class Guard:
                     headers[name] = value
                 inline = " 'unsafe-inline'" if path.startswith(INLINE_SCRIPTS) else ""
                 headers["Content-Security-Policy"] = POLICY.format(inline=inline)
-                if path.startswith("/api/pictures/"):
-                    headers["Cache-Control"] = "public, max-age=31536000, immutable"  # a new photo gets a new name
+                if path.startswith(("/api/pictures/", "/_astro/")) and message["status"] in (200, 206, 304):  # never keep an error
+                    headers["Cache-Control"] = "public, max-age=31536000, immutable"  # a new photo or build gets a new name
                 elif path.startswith("/api/"):
                     headers["Cache-Control"] = "no-store"
             await send(message)

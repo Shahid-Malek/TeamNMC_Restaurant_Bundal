@@ -1,19 +1,19 @@
 # Demo plan
 
-One laptop runs the app. A Cloudflare quick tunnel gives it an https link, so any phone can open it on its own mobile data.
+One laptop runs the app. A Cloudflare tunnel called `bundals` connects it to https://bundals.shahidmalek.com, so any phone can open it on its own mobile data. The link never changes, so the QR codes can be printed.
 
 ## Once, the day before
 1. Put `CHATBOT_API_KEY` in `.env`. Use a key from a **different Groq account** than `GROQ_API_KEY`: Groq counts its limits per organisation, so a menu scan would use up the chef's minute. Without this key the chef is hidden.
-2. Install the tunnel: `brew install cloudflared`
+2. The tunnel is set up on this laptop only: its settings and secret files are in `~/.cloudflared`. Never share those or put them on GitHub. `PUBLIC_URL` in `.env` is `https://bundals.shahidmalek.com`.
 3. Owner panel, Settings: put in the real Google review link (it is only `https://www.google.com/maps` now), the Wi-Fi name and password, and GST.
 4. Do the whole run below once with two real phones on mobile data.
 
 ## 30 minutes before
 1. Plug the laptop in and stop it from sleeping. Have a phone hotspot ready in case the Wi-Fi is bad.
 2. Copy `backend/data.db` to a safe place while the app is stopped.
-3. Start the tunnel and leave its window open: `cloudflared tunnel --url http://localhost:8000`
-4. Put the `https://….trycloudflare.com` link in `.env` as `PUBLIC_URL`. It is a new link each time the tunnel starts, and the QR codes use it, so do not print them earlier.
-5. Start the app: `backend/.venv/bin/python -m uvicorn app:app --app-dir backend --port 8000`
+3. Start the app: `backend/.venv/bin/python -m uvicorn app:app --app-dir backend --port 8000`
+4. Start the tunnel in a second window and leave both open: `cloudflared tunnel --config ~/.cloudflared/bundals.yml run`
+5. Open https://bundals.shahidmalek.com/owner/ to check the link.
 6. Owner panel, Settings, **Delete all visits**. This also closes every table and does not refill the stock. Then set the stock and open the tables you need.
 7. Scan one QR code with a phone and ask the chef one question.
 
@@ -38,10 +38,13 @@ Wait a minute between the scan and a second scan. Ask the chef at most 3 or 4 qu
 |---|---|
 | The scan fails | The published menu is still there. Say so and go on from the QR code |
 | The chef says he is busy | Order from the menu, ask again after a minute |
-| The tunnel stops | Start it again, change `PUBLIC_URL`, restart the app and show the new QR code |
+| The tunnel stops | Run the tunnel command again. The link and the QR codes stay the same |
 | No internet at all | Everything except the scan and the chef works on the laptop at `http://localhost:8000/order/?t=3` |
 
 Record the whole run on video beforehand, as the last backup.
 
+## After the demo
+Press Ctrl+C in the tunnel window. While it runs, anybody can open the app and the PIN screen of the owner page.
+
 ## Later: real hosting
-A small server with a permanent disk, such as Railway with a volume. The database is one file, so it must not be on a disk that is wiped at each restart. Needed first: a setting for where the database is, a start file for the host, and trusting the host's proxy so that guests are not all counted as one address.
+A small server with a permanent disk, such as Railway with a volume. The database is one file, so it must not be on a disk that is wiped at each restart. The link can stay the same. Needed first: a setting for where the database is, a start file for the host, and trusting the host's proxy so that guests are not all counted as one address.

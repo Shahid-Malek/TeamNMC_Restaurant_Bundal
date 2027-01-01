@@ -1,5 +1,8 @@
 """Tables that open by themselves, splitting on several phones, going back a step, categories, photos and the owner's card."""
+import io
+
 import pytest
+from PIL import Image
 
 from test_app import HALF, PIN, api, dish, guest, join, ok, open_table, order, pay, refused, serve  # noqa: F401
 from test_loyalty import certificates, give_stamps, start_card  # noqa: F401
@@ -154,6 +157,24 @@ def test_a_dish_can_get_another_name_photo_and_category(api):
 def test_a_photo_that_was_not_uploaded_is_refused(api, image):
     for answer in (staff(api, "PATCH", f"/api/menu/{dish(api)['id']}", image=image), staff(api, "POST", "/api/categories", name="X", image=image)):
         assert answer.status_code == 422
+
+
+def test_guests_get_a_small_copy_of_a_photo(api):
+    big = io.BytesIO()
+    Image.effect_noise((1000, 750), 60).convert("RGB").save(big, "JPEG")
+    url = f"/api/pictures/{ok(upload(api, big.getvalue()))['image'][2:]}"
+    for side in (400, 800):
+        answer = api.get(f"{url}/{side}.webp")
+        assert (answer.headers["content-type"], Image.open(io.BytesIO(answer.content)).size) == ("image/webp", (side, side * 3 // 4))
+        assert "immutable" in answer.headers["cache-control"]
+    assert api.get(f"{url}/5000.webp").status_code == 422  # only the two sizes, so that nobody can fill the memory
+
+
+def test_a_missing_photo_is_not_remembered(api):
+    for url in ("/api/pictures/made-up", "/api/pictures/made-up/400.webp"):
+        answer = api.get(url)
+        refused(answer, "not_found")
+        assert answer.headers["cache-control"] == "no-store"
 
 
 def test_only_staff_upload_and_only_photos(api):

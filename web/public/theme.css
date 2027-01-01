@@ -1,9 +1,12 @@
 /* Two open-licence fonts from Indian foundries, kept here so that no page loads anything from another company.
-   The "ext" files hold the rupee sign. */
+   The "rupee" files hold only that sign, cut out of the "ext" files, because every price needs it:
+   pyftsubset anek-ext.woff2 --unicodes=U+20B9 --flavor=woff2 --layout-features='*' --output-file=anek-rupee.woff2 */
 @font-face { font-family: "Anek Latin"; font-weight: 100 800; font-display: swap; src: url("/fonts/anek.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Anek Latin"; font-weight: 100 800; font-display: swap; src: url("/fonts/anek-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20C0; }
+@font-face { font-family: "Anek Latin"; font-weight: 100 800; font-display: swap; src: url("/fonts/anek-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20B8, U+20BA-20C0; }
+@font-face { font-family: "Anek Latin"; font-weight: 100 800; font-display: swap; src: url("/fonts/anek-rupee.woff2") format("woff2"); unicode-range: U+20B9; }
 @font-face { font-family: "Rozha One"; font-display: swap; src: url("/fonts/rozha.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2212; }
-@font-face { font-family: "Rozha One"; font-display: swap; src: url("/fonts/rozha-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: "Rozha One"; font-display: swap; src: url("/fonts/rozha-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20B8, U+20BA-20C0; }
+@font-face { font-family: "Rozha One"; font-display: swap; src: url("/fonts/rozha-rupee.woff2") format("woff2"); unicode-range: U+20B9; }
 
 /* Warm Bistro, terracotta and deep teal. The first block of each mode is the palette as it was given to us.
    mode.js sets .dark. Everything below the palette is worked out from it, so change colours only here. */

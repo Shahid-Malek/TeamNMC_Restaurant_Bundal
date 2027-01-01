@@ -38,7 +38,7 @@ function specialCard(dish, choose) {
   return h("li", { class: "offer-card bg-highlight text-ink" },
     h("div", { class: "jali jali-top -z-10 opacity-60" }),
     h("p", { class: "text-xl font-bold" }, "Today's special"),
-    picture(dish.image, "aspect-4/3 w-full rounded-card object-cover"),
+    picture(dish.image, "aspect-4/3 w-full rounded-card object-cover", null, 800),
     h("h3", { class: "offer-title mt-auto" }, dish.name),
     dish.description && h("p", { class: "text-lg" }, dish.description),
     h("div", { class: "text-3xl" }, priceTag(dishPrice(dish), dish.price_paise)),

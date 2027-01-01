@@ -59,15 +59,24 @@ let refreshes = 0;
 
 async function refresh() {
   const turn = ++refreshes;
-  const next = { table: await api(`/api/tables/${tableId}/public`) };
-  next.me = await loadMe(next.table);
-  await attachCard(next.me);
+  // Ask for everything at once: on mobile data each wait for an answer is half a second.
+  const asked = [api(`/api/tables/${tableId}/public`), api("/api/menu"), knownMe()];
+  asked.forEach((answer) => answer.catch(() => {})); // the first failure is reported below
+  const next = { table: await asked[0] };
+  const [menu, known] = await Promise.all(asked.slice(1));
+  Object.assign(next, { menu: menu.items, categories: menu.categories, offers: menu.offers, popular: menu.popular, gst: menu.gst, bot: menu.bot });
   // Not part of the state: a clock that runs must not draw the page again and again.
   opensAt = next.table.opens_in === null ? null : Date.now() + next.table.opens_in * 1000;
   next.table.opens_in = opensAt !== null;
+  // A new guest can already read the menu while the phone joins the table.
+  if (!shown && !known && next.table.open && state.tab === "menu" && turn === refreshes) {
+    Object.assign(state, next);
+    await transition(show);
+  }
+  next.me = await loadMe(next.table, known);
+  await attachCard(next.me);
   const people = next.me?.people ?? Math.min(next.me?.guests.length ?? 1, 20); // everyone who joined, until somebody picks a number
-  const [menu, bill] = await Promise.all([api("/api/menu"), next.me && asGuest(`/api/bill?n=${people}`)]);
-  Object.assign(next, { menu: menu.items, categories: menu.categories, offers: menu.offers, popular: menu.popular, gst: menu.gst, bot: menu.bot, bill });
+  next.bill = next.me && await asGuest(`/api/bill?n=${people}`);
   if (turn !== refreshes) return; // a newer refresh has started, so this answer is old
   Object.assign(state, next);
   await (shown ? show() : transition(show)); // the first time it takes the place of the grey blocks
@@ -110,11 +119,13 @@ function alertCancelled() {
   }
 }
 
+/** The visit this phone already has, if any. */
+const knownMe = async () => state.guest && asGuest("/api/me").catch((error) => {
+  if (error.code !== "bad_guest") throw error;
+});
+
 /** This phone's visit, or null. Joins by itself, unless the phone has to share its location first. */
-async function loadMe(table) {
-  const me = state.guest && await asGuest("/api/me").catch((error) => {
-    if (error.code !== "bad_guest") throw error;
-  });
+async function loadMe(table, me) {
   // A paid visit stays on this phone until the guest starts a new one. One without orders makes room by itself.
   if (me?.table === table.table && (me.open || me.orders.some((order) => order.status !== "cancelled"))) return me;
   if (!table.open || table.location_check) return null;
@@ -334,7 +345,7 @@ function results(sections) {
   return sections.map(([title, dishes, image], n) => {
     const isToday = title === "Today's special";
     return h("section", { id: `section-${n}`, class: `mb-10 ${isToday ? "rounded-card border border-accent px-4 pt-5 pb-1" : ""}` },
-      !words && picture(image, "mb-4 h-40 w-full rounded-card object-cover"),
+      !words && picture(image, "mb-4 h-40 w-full rounded-card object-cover", null, 800),
       h("h2", { class: "title mb-1" }, title),
       h("ul", { class: `divide-y ${isToday ? "divide-accent/40" : "divide-line"}` }, dishes.map(dishRow)));
   });
@@ -493,7 +504,7 @@ function openDish(dish, wanted = 1) {
     addToCart({ dish: dish.id, qty, choices: readChoices(form, dish), note: form.elements.note.value.trim() });
     dialog.close();
   } },
-  picture(dish.image, "h-52 w-full rounded-card object-cover"),
+  picture(dish.image, "h-52 w-full rounded-card object-cover", null, 800),
   dish.description && h("p", { class: "text-muted" }, dish.description),
   discount(dish) > 0 && h("p", { class: "rounded-card bg-highlight p-3 font-semibold" }, `${discount(dish)}% off is already in the price below.`),
   dish.options.map(optionGroup),

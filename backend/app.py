@@ -4,6 +4,7 @@ import json
 import secrets
 from collections import Counter
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from threading import BoundedSemaphore, Lock
 from typing import Annotated, Literal
 
@@ -12,6 +13,7 @@ from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 from starlette.exceptions import HTTPException
 
@@ -972,14 +974,14 @@ def change_dish(dish_id: int, body: DishChange):
         return to_staff_item(dish)
 
 
-# Categories and the owner's own photos
-
 @app.delete("/api/menu/off", dependencies=STAFF)
 def remove_dishes_off_the_menu():
     """Clear the owner's list of dishes that are off the menu. The rows stay, because bills refer to them."""
     with transaction() as con:
         return {"count": con.execute("UPDATE menu_items SET removed = 1 WHERE NOT active AND NOT removed").rowcount}
 
+
+# Categories and the owner's own photos
 
 def all_categories(con):
     """In the order of the menu."""
@@ -1056,6 +1058,21 @@ def read_picture(picture_id: str):
     if not picture:
         raise ApiError(404, "not_found", "There is no such photo")
     return Response(picture["data"], media_type="image/jpeg")
+
+
+@lru_cache(maxsize=200)
+def small_picture(picture_id, side):
+    photo = Image.open(io.BytesIO(read_picture(picture_id).body))
+    photo.thumbnail((side, side))
+    small = io.BytesIO()
+    photo.convert("RGB").save(small, "WEBP", quality=75)
+    return small.getvalue()
+
+
+@app.get("/api/pictures/{picture_id}/{side}.webp")
+def read_small_picture(picture_id: str, side: Literal["400", "800"]):
+    """The photo for a list (400 pixels) or a full-width place (800). The ending lets Cloudflare keep a copy near the guests."""
+    return Response(small_picture(picture_id, int(side)), media_type="image/webp")
 
 
 # Offers

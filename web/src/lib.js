@@ -137,13 +137,13 @@ export function modeButton(style = "btn") {
 const missing = new Set(); // sample photos that are not on the server, so that they are asked for only once
 const loaded = new Set(); // photos that this page has already shown, so that they do not shimmer again
 
-/** The photo of a dish or category, or null. Samples are marked, the owner's own photos are not. */
-export function picture(image, style, onmissing) {
+/** The photo of a dish or category, or null. Samples are marked, the owner's own photos are not. `side` is 400 for lists, 800 for full width. */
+export function picture(image, style, onmissing, side = 400) {
   if (!image || missing.has(image)) return null;
   const own = image.startsWith("u-");
   return h("span", { class: "contents" },
     h("img", {
-      src: own ? `/api/pictures/${image.slice(2)}` : `/food/${encodeURIComponent(image)}.jpg`, alt: "", loading: "lazy", class: `${style} ${loaded.has(image) ? "" : "bone"}`,
+      src: own ? `/api/pictures/${image.slice(2)}/${side}.webp` : `/food/${encodeURIComponent(image)}.jpg`, alt: "", loading: "lazy", class: `${style} ${loaded.has(image) ? "" : "bone"}`,
       onload: ({ currentTarget }) => { loaded.add(image); currentTarget.classList.remove("bone"); },
       onerror: ({ currentTarget }) => { missing.add(image); currentTarget.parentElement.remove(); onmissing?.(); },
     }), !own && h("span", { class: "block text-[11px]" }, "Sample image"));

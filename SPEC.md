@@ -196,7 +196,7 @@ Each dish has an `options` list, stored as JSON text:
 ## Menu by hand
 - "Add a dish" and "Add a category" on the Menu tab. A new name in the category box of a dish makes that category too.
 - A category has a name and may have a photo, shown above its dishes. Guests do not see an empty one. It can be deleted only when no dish uses it.
-- Photos are shrunk to 1000 px on the owner's device, then kept in the database. Their names start with `u-`; the other names are the sample pictures.
+- Photos are shrunk to 1000 px on the owner's device, then kept in the database. Their names start with `u-`; the other names are the sample pictures. Guests get a smaller WebP copy: 400 px in lists, 800 px at full width.
 - "Add many dish photos" takes many files at once, in the draft and on the menu. Each photo goes to the dish with the name of its file (`web/src/photo-match.js`, tested by `npm test` in `web/`). A small typo or a missing word is accepted when only one dish fits, and the owner is told to check it. Photos that fit no dish or several are listed and not added.
 
 ## Menu scan
@@ -420,6 +420,7 @@ Errors always look like `{"error": "message a person can read", "code": "short_c
 | `GET /api/tables/{id}/public` | | `{"restaurant","table","open","opens_in":seconds or null,"wifi":{"name","password"} or null,"location_check":true}` |
 | `GET /api/menu` | | `{"restaurant","items":[Item],"categories":[Category],"popular":[dish ids],"offers":[Offer],"gst":{"mode","percent"},"bot":true}` |
 | `GET /api/pictures/{id}` | the id without `u-` | the owner's photo, JPG |
+| `GET /api/pictures/{id}/{side}.webp` | `side` is 400 or 800 | a smaller copy of the photo |
 | `POST /api/tables/{id}/join` | `{"device_id"}`, plus `"name"` to set or change it, plus `"lat","lng","accuracy"` when `location_check` is true | `{"guest_id"}` |
 
 ### Customer
@@ -467,8 +468,8 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
 | `GET /api/offers`, `POST /api/offers` | `Offer` without `id` | all offers, or the new one |
 | `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` | `Offer` | `Offer`, or `{"ok":true}` |
 | `PATCH /api/menu/{id}` | any of `name`, `description`, `category`, `is_veg`, `image`, `price_paise`, `stock`, `active`, `options`, `recommended`, `special`, `special_paise` | `Item` plus `active` |
-| `GET /api/settings`, `PATCH /api/settings` | settings fields | settings |
 | `DELETE /api/menu/off` | | `{"count":3}`, removes every dish that is off the menu from the owner's list for good. Old bills keep them |
+| `GET /api/settings`, `PATCH /api/settings` | settings fields | settings |
 | `GET /api/revenue` | | `Revenue` |
 | `POST /api/reset-demo` | | clears sessions, orders, spins and payments, keeps the menu |
 
