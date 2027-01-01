@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ease, isNewPush, lookAt, nextPlace, nextSlide, pagePlace, rupees, splitBill, spring, wipeMask } from "./rules.js";
+import { ease, isNewPush, lookAt, nextPlace, nextSlide, pagePlace, rupees, splitBill, spring, wipeMask, qrSteps } from "./rules.js";
+import { readFileSync } from "node:fs";
 
 test("the wipe starts with the new scene hidden and ends with all of it", () => {
   assert.equal(wipeMask(0), "linear-gradient(to left, #000 -35%, rgb(0 0 0 / 0.6) -17.5%, transparent 0%)");
@@ -98,4 +99,22 @@ test("a second push in the middle keeps the speed", () => {
 test("the way is the same on a slow and on a fast screen", () => {
   const at = (step) => run({ at: 0, speed: 0 }, 800, 9, 300, step).state.at;
   assert.ok(Math.abs(at(1000 / 30) - at(1000 / 120)) < 25);
+});
+
+test("at the end of the page it goes a little too far, and comes back", () => {
+  let state = { at: 0, speed: 0 }, most = 0;
+  for (let t = 0; t < 2000; t += 1000 / 60) { state = spring(state, 800, 9, 1000 / 60, 0.5); most = Math.max(most, state.at); }
+  assert.ok(most > 840 && most < 960, `it went to ${most}`);
+  assert.ok(Math.abs(800 - state.at) < 1);
+});
+
+test("the steps of the QR code give the whole code, and nothing twice", () => {
+  const QR = readFileSync(new URL("./art.jsx", import.meta.url), "utf8").match(/QR = "([^"]+)"/)[1];
+  const cells = (path) => [...path.matchAll(/M(\d+) (\d+)h(\d+)v1/g)].flatMap(([, x, y, long]) => Array.from({ length: +long }, (_, n) => `${+x + n},${y}`));
+  const steps = qrSteps(QR, 24);
+  assert.equal(steps.length, 24);
+  assert.deepEqual(steps.flatMap(cells).sort(), cells(QR).sort());
+  assert.ok(steps.every((step) => cells(step).length > 4)); // no empty step
+  const corner = (cell) => { const [x, y] = cell.split(",").map(Number); return (x < 7 && y < 7) || (x > 21 && y < 7) || (x < 7 && y > 21); };
+  assert.ok(cells(steps[0]).every(corner) && steps.slice(1).flatMap(cells).every((cell) => !corner(cell))); // the three squares are there from the start
 });

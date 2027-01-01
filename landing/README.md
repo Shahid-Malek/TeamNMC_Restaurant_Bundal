@@ -23,7 +23,7 @@ Open `src/team.js` and put the LinkedIn and résumé addresses between the quote
 | `src/pages.js` | One push of the wheel is one page. `PULL` and `MOMENT` set how quick |
 | `public/photos/` | Photos and real screens of the app |
 | `src/art.jsx` | The pictures of the detail pages: photos with real screens on them |
-| `src/Hero.jsx` | The three scenes, the misty wipe and the thumbnails |
+| `src/Hero.jsx` | The three photos, the misty wipe and the thumbnails |
 | `src/index.css` | Colours, type and motion |
 | `src/components/ui/` | shadcn/ui components |
 
@@ -37,8 +37,10 @@ All from Unsplash, free to use also for a business and without naming the source
 
 | File | Photo |
 |---|---|
+| `laugh` | https://unsplash.com/photos/xzPq2pQxAFk |
+| `share` (made brighter) | https://unsplash.com/photos/g6FKXPq0SI0 |
+| `cook` | https://unsplash.com/photos/GlSIfzQVvN0 |
 | `paper` | https://unsplash.com/photos/aVCyDXjU5rs |
-| `guests` | https://unsplash.com/photos/UEjjO-aJtZ8 |
 | `pans` | https://unsplash.com/photos/bl4YpBZKZqM |
 | `thali` | https://unsplash.com/photos/wClFKcjhNcI |
 | `dal` | https://unsplash.com/photos/bSnw2hGdmHo |

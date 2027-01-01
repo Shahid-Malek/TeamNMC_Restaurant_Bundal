@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ease, nextSlide, wipeMask } from "./rules.js";
 
 const SLIDES = [
-  { photo: "paper", title: [["From", "paper", "to", "plate"]], name: "Meet Dineflows", text: "Your paper menu, turned into a site that guests order from" },
-  { photo: "guests", title: [["Order", "at", "the", "table"]], name: "For the guests", text: "Scan the code, pick the dishes, split the bill. No app and no login" },
-  { photo: "pans", title: [["Kitchen"], ["in", "sync"]], name: "For the kitchen", text: "Every order on one screen, seconds after it is sent" },
+  { photo: "laugh", title: ["From paper", "to plate"], name: "Meet Dineflows", text: "Your paper menu, turned into a site that guests order from" },
+  { photo: "share", title: ["Order at", "the table"], name: "For the guests", text: "Scan the code, pick the dishes, split the bill. No app and no login" },
+  { photo: "cook", title: ["Kitchen", "in sync"], name: "For the kitchen", text: "Every order on one screen, seconds after it is sent" },
 ];
-const THUMBS = [2, 1, 0]; // from the top of the column
 
 const WIPE = 1250, STAY = 5200; // milliseconds
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -16,16 +14,12 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** `covered` is true while a detail is over the hero, so nothing moves behind it. */
 export default function Hero({ covered }) {
   const [active, setActive] = useState(0);
-  const [words, setWords] = useState({ slide: 0, hidden: true }); // the caption, which comes later than the rest
-  const [paused, setPaused] = useState(calm);
-  const all = useRef(null), rail = useRef(null), slides = useRef([]), mist = useRef(null);
-  const still = paused || covered;
-  const stage = useRef({ live: 0, next: null, age: 0, wiped: 0, from: 1.04, x: 0, y: 0 }).current; // changes many times a second, so not in React
-  stage.still = still;
+  const slides = useRef([]), mist = useRef(null);
+  const stage = useRef({ live: 0, next: null, age: 0, wiped: 0, from: 1, chosen: false }).current; // changes many times a second, so not in React
+  stage.covered = covered;
 
-  function place(slide, scale, x = 0, y = 0) {
-    slides.current[slide].firstElementChild.style.transform = `translate(${x}%, ${y}%) scale(${scale})`;
-  }
+  const place = (slide, scale, x = 0) => { slides.current[slide].firstElementChild.style.transform = `translate(${x}%) scale(${scale})`; };
+  const grown = () => 1 + Math.min(stage.age / 1000, 12) * 0.004; // the photo comes closer, slowly
 
   /** Puts one scene in front without moving anything. */
   function settle(slide) {
@@ -41,24 +35,17 @@ export default function Hero({ covered }) {
   function go(slide) {
     if (stage.next !== null || slide === stage.live) return;
     setActive(slide);
-    if (calm()) {
-      settle(slide);
-      setWords({ slide, hidden: false });
-      return;
-    }
-    setWords((now) => ({ ...now, hidden: true }));
-    setTimeout(() => setWords({ slide, hidden: false }), 650);
+    if (calm()) return settle(slide);
     const coming = slides.current[slide];
     coming.style.maskImage = wipeMask(0);
     coming.style.visibility = "visible";
     coming.style.zIndex = 1;
-    Object.assign(stage, { next: slide, wiped: 0, from: 1.04 + Math.min(stage.age / 1000, 12) * 0.0035 });
+    Object.assign(stage, { next: slide, wiped: 0, from: grown() });
   }
 
   useEffect(() => {
     settle(0);
-    const reveal = setTimeout(() => setWords({ slide: 0, hidden: false }), calm() ? 0 : 900);
-
+    if (calm()) return;
     let last = performance.now(), frame;
     const move = (time) => {
       frame = requestAnimationFrame(move);
@@ -68,91 +55,44 @@ export default function Hero({ covered }) {
         stage.wiped += passed;
         const t = Math.min(stage.wiped / WIPE, 1), p = ease(t);
         slides.current[stage.next].style.maskImage = wipeMask(p);
-        place(stage.next, 1.12 - 0.08 * p, 2 * (1 - p));
+        place(stage.next, 1.08 - 0.08 * p, 2 * (1 - p));
         place(stage.live, stage.from + 0.05 * p, -2 * p);
         mist.current.style.left = `${100 - (p * 135 - 17.5)}%`;
         mist.current.style.opacity = 0.6 * Math.sin(Math.PI * t);
         if (t === 1) settle(stage.next);
-      } else if (!stage.still && scrollY < innerHeight) {
+      } else if (!stage.covered && scrollY < innerHeight) {
         stage.age += passed;
-        place(stage.live, 1.04 + Math.min(stage.age / 1000, 12) * 0.0035, stage.x, stage.y);
-        if (stage.age > STAY) go(nextSlide(stage.live));
+        place(stage.live, grown());
+        if (stage.age > STAY && !stage.chosen) go(nextSlide(stage.live)); // it stays on a scene that the visitor chose
       }
     };
-    if (!calm()) frame = requestAnimationFrame(move);
-
-    const scroll = () => {
-      if (calm() || scrollY > innerHeight * 1.1) return;
-      all.current.style.transform = `translate3d(0, ${scrollY * 0.42}px, 0)`; // straight on the elements: a CSS variable would restyle the whole hero in each frame
-      rail.current.style.transform = `translate3d(0, ${scrollY * 0.2}px, 0)`;
-      rail.current.style.opacity = 1 - scrollY / innerHeight * 2;
-    };
-    const point = ({ clientX, clientY }) => Object.assign(stage, { x: (0.5 - clientX / innerWidth) * 1.2, y: (0.5 - clientY / innerHeight) });
-    scroll();
-    addEventListener("scroll", scroll, { passive: true });
-    addEventListener("pointermove", point, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(reveal);
-      removeEventListener("scroll", scroll);
-      removeEventListener("pointermove", point);
-    };
+    frame = requestAnimationFrame(move);
+    return () => cancelAnimationFrame(frame);
   }, []);
 
-  let count = 0;
-  const caption = SLIDES[words.slide];
   return (
-    <section className="hero intro" data-still={still}>
+    <section className="hero">
       <h1 className="sr-only">Dineflows turns a photo of a paper menu into a live table-ordering website for restaurants</h1>
-      <div ref={all} className="slides" aria-hidden="true">
-        {SLIDES.map(({ title, photo }, slide) => (
-          <div key={slide} ref={(element) => { slides.current[slide] = element; }} className="slide">
+      <div className="absolute inset-0" aria-hidden="true">
+        {SLIDES.map(({ title, photo, text }, slide) => (
+          <div key={photo} ref={(element) => { slides.current[slide] = element; }} className="slide">
             <picture className={`photo photo-${photo}`}>
               <source media="(width <= 1000px) and (orientation: portrait)" srcSet={`./photos/${photo}-s.webp`} />
               <img src={`./photos/${photo}.webp`} alt="" draggable="false" decoding="async" fetchPriority={slide ? "low" : "high"} />
             </picture>
-            <p className={`title ${title.length > 1 ? "title-two" : ""}`}>
-              {title.map((line, row) => (
-                <span key={row} className={title.length > 1 ? "block" : undefined}>
-                  {line.map((word) => <span key={word}><span className="word"><span style={{ "--n": count++ % 4 }}>{word}</span></span>{" "}</span>)}
-                </span>
-              ))}
-            </p>
+            <div className="pitch">
+              <p className="title">{title.map((line) => <span key={line} className="block">{line}</span>)}</p>
+              <p className="pitch-line">{text}</p>
+            </div>
           </div>
         ))}
         <div ref={mist} className="mist" />
       </div>
-
-      <div ref={rail} className="rail" role="group" aria-label="Choose a scene" style={{ "--k": THUMBS.indexOf(active) }}>
-        <div className="lit" data-hidden={words.hidden}>
-          <span className="halo" style={{ "--r": "5vw" }} /><span className="halo" style={{ "--r": "10.8vw" }} />
-          <span className="connector" />
-          <div className="caption">
-            <span className="caption-bar" />
-            <div className="caption-words">
-              <p className="text-[clamp(26px,2.75vw,40px)] leading-tight font-light whitespace-nowrap">{caption.name}</p>
-              <p className="mt-1 max-w-[250px] text-[clamp(13px,1vw,14.5px)] leading-snug font-medium">{caption.text}</p>
-            </div>
-          </div>
-        </div>
-        {THUMBS.map((slide, i) => (
-          <button key={slide} type="button" className="thumb" style={{ "--n": i }} aria-pressed={slide === active} aria-label={SLIDES[slide].name} onClick={() => go(slide)}><img src={`./photos/${SLIDES[slide].photo}-t.webp`} alt="" draggable="false" /></button>
+      <Button asChild className="cta h-(--go) rounded-2xl px-9 text-[19px] font-bold max-[640px]:px-5 max-[640px]:text-[16px]"><a href="#how">See how it works</a></Button>
+      <div className="thumbs" role="group" aria-label="Choose a scene">
+        {SLIDES.map(({ name, photo }, slide) => (
+          <button key={photo} type="button" className="thumb" aria-pressed={slide === active} aria-label={name} onClick={() => { stage.chosen = true; go(slide); }}><img src={`./photos/${photo}-t.webp`} alt="" draggable="false" /></button>
         ))}
-        {!calm() && (
-          <button type="button" onClick={() => setPaused(!paused)} aria-label={paused ? "Play the scenes" : "Pause the scenes"} className="relative z-1 grid size-11 shrink-0 place-items-center rounded-full bg-white/75 text-ink transition-colors hover:bg-white">
-            {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-          </button>
-        )}
-      </div>
-
-      <div className="bar">
-        <div>
-          <p className="text-[21px] leading-tight font-semibold">One photo. The whole restaurant runs.</p>
-          <p className="mt-1 text-[14px] font-medium text-muted">Menu, orders, kitchen, games and bill in one place</p>
-        </div>
-        <Button asChild className="h-[58px] rounded-2xl px-7 text-[17px] font-bold has-[>svg]:px-6">
-          <a href="#how">See how it works <ArrowDown className="size-5" /></a>
-        </Button>
       </div>
     </section>
   );

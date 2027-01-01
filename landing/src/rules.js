@@ -39,9 +39,27 @@ export function isNewPush(last, { delta, time }) {
   return now > was * 1.3 + 4 || (now === was && now >= 100);
 }
 
-/** A spring that pulls to `to` and never swings past it from rest: where it is, and how fast, after `ms`. More `pull` is quicker.
-    A new `to` in the middle keeps the speed, so nothing jerks. */
-export function spring({ at, speed }, to, pull, ms) {
-  const time = ms / 1000, away = at - to, push = speed + pull * away, fade = Math.exp(-pull * time);
-  return { at: to + (away + push * time) * fade, speed: (speed - push * pull * time) * fade };
+/** A spring that pulls to `to`: where it is, and how fast, after `ms`. More `pull` is quicker. With `damping` 1 it never swings past
+    from rest, with less it is elastic. A new `to` in the middle keeps the speed, so nothing jerks. */
+export function spring({ at, speed }, to, pull, ms, damping = 1) {
+  const time = ms / 1000, away = at - to, fade = Math.exp(-damping * pull * time);
+  if (damping === 1) {
+    const push = speed + pull * away;
+    return { at: to + (away + push * time) * fade, speed: (speed - push * pull * time) * fade };
+  }
+  const beat = pull * Math.sqrt(1 - damping ** 2), push = (speed + damping * pull * away) / beat;
+  const cos = Math.cos(beat * time), sin = Math.sin(beat * time);
+  return { at: to + (away * cos + push * sin) * fade, speed: ((push * beat - damping * pull * away) * cos - (away * beat + damping * pull * push) * sin) * fade };
+}
+
+/** Cuts the path of a 29 x 29 QR code into steps that build it: first the three squares in the corners, then the rest, well mixed. */
+export function qrSteps(path, count) {
+  const steps = Array.from({ length: count }, () => "");
+  for (const [, x, y, long] of path.matchAll(/M(\d+) (\d+)h(\d+)v1/g)) {
+    for (let at = +x; at < +x + +long; at++) {
+      const corner = (at < 7 && y < 7) || (at > 21 && y < 7) || (at < 7 && y > 21);
+      steps[corner ? 0 : 1 + (at * 7919 + y * 104729 + at * y * 31) % (count - 1)] += `M${at} ${y}h1v1h-1z`;
+    }
+  }
+  return steps;
 }

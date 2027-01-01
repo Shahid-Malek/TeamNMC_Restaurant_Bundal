@@ -40,6 +40,7 @@ export default function Meal({ open }) {
       PAGES.forEach((page, n) => {
         all[n].dataset.near = Math.abs(seen - page.start - page.extra / 2) < 1.7 + page.extra / 2; // only these may use memory of the graphics card
         const place = locks ? pagePlace(seen, page.start, page.extra) : { coming: 0, play: 1, leaving: 0 };
+        all[n].dataset.here = locks ? place.coming < 0.1 && place.leaving < 0.5 : all[n].dataset.near; // what moves by itself starts when the page is there
         if (n === PAGES.length - 1) place.leaving = 0; // no page comes over the last one, it just scrolls away
         const now = Object.values(place).join();
         if (last[n] === now) return; // most pages do not move
@@ -62,17 +63,14 @@ export default function Meal({ open }) {
     };
   }, []);
 
-  useEffect(lockWheel, []);
+  useEffect(() => lockWheel(pages.current.closest("main")), []);
 
   /** The browser takes a locked page for visible, also when others cover it. So the Tab key needs help. */
   const focus = (id) => ({ target }) => { if (target.matches(":focus-visible")) goToPage(id); };
 
   return (
     <section className="meal relative z-11" aria-labelledby="how-title">
-      <div className="meal-head">
-        <h2 id="how-title" className="font-serif text-[clamp(26px,2.9vw,42px)] leading-tight">One meal, start to finish</h2>
-        <p className="mt-1.5 text-[16px] font-medium text-white/85 max-[640px]:hidden">Eight things happen between the photo and the last stamp.</p>
-      </div>
+      <h2 id="how-title" className="sr-only">One meal, start to finish</h2>
       <div id="how" ref={pages} className="relative">
         {STOPS.map(({ key, at }) => <i key={key} id={`stop-${key}`} className="stop" style={{ "--n": at }} />)}
         <div ref={track} className="track" aria-hidden="true"><i>{PAGES.map(({ id }) => <b key={id} />)}</i></div>

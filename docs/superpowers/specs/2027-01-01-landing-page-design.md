@@ -12,19 +12,19 @@ One page that shows what Dineflows does and who made it. A visitor should think:
 - **Look:** peach `#f7d9c6` to `#fdf0e7`, mauve sunset, Urbanist and Gilda Display, as in the prompt. From `theme.css`: terracotta `#C2410C` for the main button, teal `#0F766E` for staff, the status colours, and the eight-pointed jali star.
 - **No files from other companies:** the fonts are inside the page.
 - **No made-up facts:** no ratings, reviews, prices of Dineflows, bookings or customers.
-- **Motion:** in the scroll section one push is one page, because that was asked for. Nowhere else does motion touch the scrolling. It stops with "reduce motion", and the moving hero has a pause button.
+- **Motion:** in the scroll section one push is one page, because that was asked for. Nowhere else does motion touch the scrolling. It stops with "reduce motion". A click on a thumbnail stops the change of scenes.
 
 ## The page
 1. **Nav.** Logo, "How it works", "Team", and a GitHub pill. Clear over the hero, in the colours of each scroll page, solid peach after them.
 2. **Hero.** Three scenes, changed by a misty wipe from right to left:
 
-   | # | Title | Photo | Caption | Lit thumbnail |
-   |---|---|---|---|---|
-   | 1 | FROM PAPER TO PLATE | Brass bowls of curry and rice, standing on a printed paper menu | Meet Dineflows | bottom |
-   | 2 | ORDER AT THE TABLE | Friends at a candlelit table in the evening | For the guests | middle |
-   | 3 | KITCHEN / IN SYNC | A cook, a steel steamer and a wide pan of curry | For the kitchen | top |
+   | # | Title | Photo |
+   |---|---|---|
+   | 1 | FROM PAPER TO PLATE | Friends laughing over a full table |
+   | 2 | ORDER AT THE TABLE | Four friends in bright clothes, sharing plates |
+   | 3 | KITCHEN IN SYNC | A smiling cook in red, throwing dough at a stall |
 
-   Three round thumbnails on thin rings at 85.5% of the width. One white bar holds one sentence and one button, **See how it works**.
+   The faces are in the upper half, so the words stand below: the title, one line, and one button, **See how it works**. Nothing else is on the button. Three round thumbnails choose a scene, and a chosen scene stays. Nothing follows the mouse, there is no pause button, and the hero scrolls freely.
 3. **One meal, start to finish.** Eight full-screen pages in the order of a visit: menu photo, table code, Marlo, order, kitchen, games, split bill, loyalty card. Each page locks, and the next one takes its place. See "The scroll section".
 4. **Detail page.** It opens from **Look closer** on a page. Between details the picture flies from the card. Three square close-ups move the main picture to that spot. Name, text, four facts, a GitHub button and the next four cards. The bill page has a working split with the app's own rule. Each detail has its own address, so Back works.
 5. **Team.** Shahid Malek and Saad Shaikh, each with LinkedIn, GitHub and résumé. Links that are not known yet show "soon" and are not clickable. They are filled in `src/team.js`.
@@ -45,7 +45,11 @@ The answers of the user: free photos and the real app; "hot and loud"; all three
 | Split the bill | Relief | The bill tears into three shares | Tomato | Slides up |
 | Come back for the stamp | Warm goodbye | The card turns over, and the sixth star lands on it | Plum | Circle opens |
 
-- The big moments (menu, kitchen, bill, stamp) keep their page locked for one screen more. So there are 12 stops for 8 pages.
+- The big moments (menu, table code, kitchen, bill, stamp) keep their page locked for one screen more. So there are 13 stops for 8 pages.
+- **The code builds itself:** the three corner squares are there first, and the other squares fill in with the scroll, on the table and in the camera of the phone. Then the menu opens. The finished code is real.
+- **Two taps:** on "Order your way" a finger presses the plus of Paneer Tikka, the dish opens, and it presses "Half". It repeats every 6.5 seconds. All screens are from the running app.
+- **The phone in the kitchen** floats all the time, and kicks back when it sends the order.
+- **The end is elastic:** a push against the end of the page lifts all of it, and it springs back. Only for the wheel and the trackpad. Phones have their own.
 - Everything follows the scroll position, in both directions. CSS does the movement, from three numbers for each page.
 - Fingers and keys use the scroll stops of the browser. A mouse wheel cannot: one tick is too short, and the browser jumps back. So `src/pages.js` turns one push into one page. Zoom, sideways scrolling and the detail pages are left alone.
 - **It must feel light.** The first version moved on a fixed curve that began slowly. A push showed only after 0.23 to 0.38 seconds, and the next push had to wait. Now a spring pulls the page: it shows after about 0.07 seconds, slows down softly, and a new push on the way (also back) changes its direction without a jerk.

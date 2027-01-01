@@ -1,7 +1,7 @@
 // What each page of the meal shows: real photos (see README.md) and real screens of the app.
 // Everything moves with the scroll position, through the CSS variables --coming, --play and --leaving of its page.
 import { QR, STAR } from "./art.jsx";
-import { rupees, splitBill } from "./rules.js";
+import { qrSteps, rupees, splitBill } from "./rules.js";
 
 const Picture = ({ name, ...rest }) => <img src={`./photos/${name}.webp`} alt="" loading="lazy" decoding="async" draggable="false" {...rest} />;
 
@@ -51,6 +51,10 @@ function Scan() {
   );
 }
 
+/** The code builds itself with the scroll, `--play`. */
+const CODE = qrSteps(QR, 24);
+const Code = () => <svg viewBox="-1 -1 31 31" className="code">{CODE.map((d, n) => <path key={n} d={d} style={{ "--n": n }} shapeRendering="crispEdges" />)}</svg>;
+
 function TableCode() {
   return (
     <>
@@ -60,9 +64,9 @@ function TableCode() {
         <div className="stand">
           <p>Table 3</p>
           <small>Scan to see the menu</small>
-          <svg viewBox="-1 -1 31 31"><path d={QR} shapeRendering="crispEdges" /></svg>
+          <Code />
         </div>
-        <Phone screen="welcome" />
+        <Phone screen="welcome"><div className="finder"><div><Code /></div></div></Phone>
       </div>
     </>
   );
@@ -78,11 +82,18 @@ const Marlo = () => (
   </>
 );
 
+/** Two taps choose a dish: the plus on the menu, then "Half". */
 const Order = () => (
   <>
     <Full name="tikka" className="near" />
     <div className="shade" />
-    <Phone screen="dish" className="dish" />
+    <Phone screen="menu" className="dish">
+      <div className="taps">
+        <div className="dim" />
+        <div className="sheet"><Picture name="app-open" /><Picture name="app-half" className="half" /></div>
+        <i className="tap" />
+      </div>
+    </Phone>
   </>
 );
 
@@ -145,7 +156,7 @@ const Loyalty = () => (
 /** `enter`: how the page takes the place of the last one. `extra`: screens that it stays locked while its big moment plays. */
 export const SCENES = {
   "menu-photo": { Scene: Scan, enter: "slide", tone: "turmeric", extra: 1 },
-  "table-code": { Scene: TableCode, enter: "circle", tone: "magenta" },
+  "table-code": { Scene: TableCode, enter: "circle", tone: "magenta", extra: 1 },
   marlo: { Scene: Marlo, enter: "slide", tone: "chilli" },
   order: { Scene: Order, enter: "split", tone: "char" },
   kitchen: { Scene: Kitchen, enter: "slide", tone: "fire", extra: 1 },

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Defs } from "./art.jsx";
-import Cursor from "./Cursor.jsx";
 import Detail from "./Detail.jsx";
 import { FEATURES } from "./features.js";
 import Hero from "./Hero.jsx";
@@ -59,7 +58,6 @@ export default function App() {
         <Team />
       </main>
       <Detail feature={FEATURES.find(({ id }) => id === shown)} open={open} />
-      <Cursor />
     </>
   );
 }
