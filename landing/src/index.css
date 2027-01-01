@@ -287,13 +287,14 @@
     .title { left: 20px; max-width: 80vw; white-space: normal; line-height: .95; }
     .title-two { top: var(--title-top); font-size: 14vw; }
     .connector, .caption { @apply hidden; }
+    .rail > button:not(.thumb) { position: absolute !important; bottom: 0; left: calc(20px - 85.5vw); } /* no room below the thumbnails */
     .bar { @apply flex-col items-stretch gap-4 text-center; bottom: 16vh; padding: 20px 16px 16px; }
     .card::after { background: linear-gradient(transparent 30%, rgb(32 14 18 / .72) 62%, rgb(32 14 18 / .9)); }
   }
   @media (width > 640px) and (height <= 780px) { .caption { translate: 0 -94%; } } /* above the white bar */
+  @media (width > 640px) and (height < 720px) { .hero { --a: 90px; --i: 42px; } }
   @media (width <= 640px) and (height <= 740px) {
     .hero { --a: 84px; --i: 40px; min-height: 620px; }
-    .rail > button:not(.thumb) { position: absolute !important; bottom: 0; left: calc(20px - 85.5vw); } /* no room below the thumbnails */
     .bar { bottom: 12vh; }
     .bar p + p { @apply hidden; }
     .meal-head { height: 11vh; margin-top: -11vh; }
