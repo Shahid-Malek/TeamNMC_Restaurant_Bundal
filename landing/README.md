@@ -1,6 +1,6 @@
 # Dineflows landing page
 
-One page about Dineflows, apart from the app in `web/`. It builds to `dist/`: one `index.html` with the fonts, styles, scripts and drawings inside, and a `photos` folder. **Upload the whole `dist/` folder.** Any plain host can serve it.
+One page about Dineflows, apart from the app in `web/`. It builds to `dist/`: one `index.html` with the fonts, styles and scripts inside, and a `photos` folder. **Upload the whole `dist/` folder.** Any plain host can serve it.
 
 You need Node.js 22.23.4 or newer.
 
@@ -20,9 +20,9 @@ Open `src/team.js` and put the LinkedIn and résumé addresses between the quote
 | `src/team.js` | The two makers and their links |
 | `src/features.js` | The words of the eight features. Every statement comes from the README or `SPEC.md` of the project |
 | `src/Meal.jsx`, `src/stages.jsx` | The eight pages that lock, and what each one shows |
-| `src/pages.js` | One push of the wheel is one page |
+| `src/pages.js` | One push of the wheel is one page. `PULL` and `MOMENT` set how quick |
 | `public/photos/` | Photos and real screens of the app |
-| `src/scenes.jsx`, `src/art.jsx`, `src/steam.js` | The drawn pictures of the hero and the detail pages |
+| `src/art.jsx` | The pictures of the detail pages: photos with real screens on them |
 | `src/Hero.jsx` | The three scenes, the misty wipe and the thumbnails |
 | `src/index.css` | Colours, type and motion |
 | `src/components/ui/` | shadcn/ui components |
@@ -33,10 +33,13 @@ Open `src/team.js` and put the LinkedIn and résumé addresses between the quote
 - The design and its reasons: `docs/superpowers/specs/2027-01-01-landing-page-design.md`
 
 ## Photos
-All from Unsplash, free to use also for a business and without naming the source ([licence](https://unsplash.com/license)). `-s` files are for phones.
+All from Unsplash, free to use also for a business and without naming the source ([licence](https://unsplash.com/license)). `-s` files are for phones, `-t` files for the round thumbnails.
 
 | File | Photo |
 |---|---|
+| `paper` | https://unsplash.com/photos/aVCyDXjU5rs |
+| `guests` | https://unsplash.com/photos/UEjjO-aJtZ8 |
+| `pans` | https://unsplash.com/photos/bl4YpBZKZqM |
 | `thali` | https://unsplash.com/photos/wClFKcjhNcI |
 | `dal` | https://unsplash.com/photos/bSnw2hGdmHo |
 | `table` | https://unsplash.com/photos/CbrrI9_6czY |

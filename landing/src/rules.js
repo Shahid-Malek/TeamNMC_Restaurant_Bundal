@@ -15,16 +15,6 @@ export function splitBill(paise, people) {
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 export const rupees = (paise) => inr.format(paise / 100);
 
-/** Random numbers that are the same on every visit. */
-export function dice(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** How to move a picture so that a square part of it fills the height: first scaled, then this much from the left and the top. */
 export function lookAt({ x, y, size }, { width, height }) {
   const scale = height / size, seen = width / scale;
@@ -47,4 +37,11 @@ export function isNewPush(last, { delta, time }) {
   if (!last || time - last.time > 160 || delta * last.delta < 0) return true;
   const was = Math.abs(last.delta), now = Math.abs(delta);
   return now > was * 1.3 + 4 || (now === was && now >= 100);
+}
+
+/** A spring that pulls to `to` and never swings past it from rest: where it is, and how fast, after `ms`. More `pull` is quicker.
+    A new `to` in the middle keeps the speed, so nothing jerks. */
+export function spring({ at, speed }, to, pull, ms) {
+  const time = ms / 1000, away = at - to, push = speed + pull * away, fade = Math.exp(-pull * time);
+  return { at: to + (away + push * time) * fade, speed: (speed - push * pull * time) * fade };
 }

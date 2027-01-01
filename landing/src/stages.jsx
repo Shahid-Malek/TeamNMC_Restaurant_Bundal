@@ -1,6 +1,6 @@
 // What each page of the meal shows: real photos (see README.md) and real screens of the app.
 // Everything moves with the scroll position, through the CSS variables --coming, --play and --leaving of its page.
-import { QR } from "./art.jsx";
+import { QR, STAR } from "./art.jsx";
 import { rupees, splitBill } from "./rules.js";
 
 const Picture = ({ name, ...rest }) => <img src={`./photos/${name}.webp`} alt="" loading="lazy" decoding="async" draggable="false" {...rest} />;
@@ -112,13 +112,13 @@ const SHARES = splitBill(BILL.reduce((sum, [, paise]) => sum + paise, 0), 3);
 const Bill = () => (
   <div className="bill">
     {SHARES.map((_, strip) => ( // the same bill three times, each time a third of it
-      <div key={strip} className="strip" style={{ "--n": strip - 1, clipPath: `inset(0 ${(2 - strip) * 100 / 3}% 0 ${strip * 100 / 3}%)` }}>
+      <div key={strip} className="strip" style={{ "--n": strip - 1 }}><div style={{ clipPath: `inset(0 ${(2 - strip) * 100 / 3}% 0 ${strip * 100 / 3}%)` }}>
         <p className="bill-name">The Bestro Cafe</p>
         <p className="bill-sub">Table 3</p>
         {BILL.map(([dish, paise]) => <p key={dish} className="bill-line"><span>{dish}</span><span>{rupees(paise)}</span></p>)}
         <p className="bill-line bill-total"><span>Total</span><span>{rupees(SHARES.reduce((sum, share) => sum + share))}</span></p>
         <div className="shares">{SHARES.map((share, n) => <p key={n}><small>Share {n + 1}</small>{rupees(share)}</p>)}</div>
-      </div>
+      </div></div>
     ))}
   </div>
 );
@@ -129,7 +129,16 @@ const Loyalty = () => (
   <>
     <Full name="sweets" />
     <div className="shade" />
-    <Picture name="app-card" className="stamps" />
+    <div className="stamps">
+      <Picture name="app-card" width="1050" height="663" />
+      <Picture name="app-six" className="six" />
+      <svg viewBox="-32 -32 64 64" className="stamp">
+        <linearGradient id="gold" x2="1" y2="1"><stop stopColor="#ffb377" /><stop offset=".5" stopColor="#fb923c" /><stop offset="1" stopColor="#b9692a" /></linearGradient>
+        <circle r="30" className="ring" />
+        {[...Array(8)].map((_, n) => <path key={n} d={STAR} className="spark" style={{ "--n": n }} />)}
+        <g className="star"><path d={STAR} transform="translate(-32 -32)" fill="url(#gold)" /><path d={STAR} transform="translate(-20.5 -20.5) scale(.64)" fill="none" stroke="#9a5420" strokeWidth="1.6" /></g>
+      </svg>
+    </div>
   </>
 );
 
@@ -142,5 +151,5 @@ export const SCENES = {
   kitchen: { Scene: Kitchen, enter: "slide", tone: "fire", extra: 1 },
   games: { Scene: Games, enter: "wipe", tone: "mint" },
   "split-bill": { Scene: Split, enter: "slide", tone: "tomato", extra: 1 },
-  loyalty: { Scene: Loyalty, enter: "circle", tone: "plum" },
+  loyalty: { Scene: Loyalty, enter: "circle", tone: "plum", extra: 1 },
 };

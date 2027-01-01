@@ -1,18 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Art } from "./art.jsx";
 import { ease, nextSlide, wipeMask } from "./rules.js";
-import { Scene } from "./scenes.jsx";
-import { drawSteam } from "./steam.js";
 
 const SLIDES = [
-  { shift: 190, title: [["From", "paper", "to", "plate"]], name: "Meet Dineflows", text: "Your paper menu, turned into a site that guests order from" },
-  { shift: 440, title: [["Order", "at", "the", "table"]], name: "For the guests", text: "Scan the code, pick the dishes, split the bill. No app and no login" },
-  { shift: 24, title: [["Kitchen"], ["in", "sync"]], name: "For the kitchen", text: "Every order on one screen, seconds after it is sent" },
+  { photo: "paper", title: [["From", "paper", "to", "plate"]], name: "Meet Dineflows", text: "Your paper menu, turned into a site that guests order from" },
+  { photo: "guests", title: [["Order", "at", "the", "table"]], name: "For the guests", text: "Scan the code, pick the dishes, split the bill. No app and no login" },
+  { photo: "pans", title: [["Kitchen"], ["in", "sync"]], name: "For the kitchen", text: "Every order on one screen, seconds after it is sent" },
 ];
-// From the top of the column. A wider part of the picture makes the subject smaller.
-const THUMBS = [{ slide: 2, art: "kitchen", view: "126 72 150 150" }, { slide: 1, art: "table-code", view: "103 78 200 200" }, { slide: 0, art: "menu-photo", view: "34 30 230 230" }];
+const THUMBS = [2, 1, 0]; // from the top of the column
 
 const WIPE = 1250, STAY = 5200; // milliseconds
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -22,12 +18,12 @@ export default function Hero({ covered }) {
   const [active, setActive] = useState(0);
   const [words, setWords] = useState({ slide: 0, hidden: true }); // the caption, which comes later than the rest
   const [paused, setPaused] = useState(calm);
-  const hero = useRef(null), slides = useRef([]), mist = useRef(null);
+  const all = useRef(null), rail = useRef(null), slides = useRef([]), mist = useRef(null);
   const still = paused || covered;
   const stage = useRef({ live: 0, next: null, age: 0, wiped: 0, from: 1.04, x: 0, y: 0 }).current; // changes many times a second, so not in React
   stage.still = still;
 
-  function photo(slide, scale, x = 0, y = 0) {
+  function place(slide, scale, x = 0, y = 0) {
     slides.current[slide].firstElementChild.style.transform = `translate(${x}%, ${y}%) scale(${scale})`;
   }
 
@@ -60,7 +56,6 @@ export default function Hero({ covered }) {
   }
 
   useEffect(() => {
-    drawSteam().then((url) => document.documentElement.style.setProperty("--steam", `url(${url})`));
     settle(0);
     const reveal = setTimeout(() => setWords({ slide: 0, hidden: false }), calm() ? 0 : 900);
 
@@ -73,22 +68,24 @@ export default function Hero({ covered }) {
         stage.wiped += passed;
         const t = Math.min(stage.wiped / WIPE, 1), p = ease(t);
         slides.current[stage.next].style.maskImage = wipeMask(p);
-        photo(stage.next, 1.12 - 0.08 * p, 2 * (1 - p));
-        photo(stage.live, stage.from + 0.05 * p, -2 * p);
+        place(stage.next, 1.12 - 0.08 * p, 2 * (1 - p));
+        place(stage.live, stage.from + 0.05 * p, -2 * p);
         mist.current.style.left = `${100 - (p * 135 - 17.5)}%`;
-        mist.current.style.opacity = 0.95 * Math.sin(Math.PI * t);
+        mist.current.style.opacity = 0.6 * Math.sin(Math.PI * t);
         if (t === 1) settle(stage.next);
       } else if (!stage.still && scrollY < innerHeight) {
         stage.age += passed;
-        photo(stage.live, 1.04 + Math.min(stage.age / 1000, 12) * 0.0035, stage.x, stage.y);
+        place(stage.live, 1.04 + Math.min(stage.age / 1000, 12) * 0.0035, stage.x, stage.y);
         if (stage.age > STAY) go(nextSlide(stage.live));
       }
     };
     if (!calm()) frame = requestAnimationFrame(move);
 
     const scroll = () => {
-      hero.current.style.setProperty("--y", calm() ? 0 : Math.min(scrollY, innerHeight * 1.2));
-      hero.current.style.setProperty("--yp", calm() ? 0 : Math.min(scrollY / innerHeight, 1.2));
+      if (calm() || scrollY > innerHeight * 1.1) return;
+      all.current.style.transform = `translate3d(0, ${scrollY * 0.42}px, 0)`; // straight on the elements: a CSS variable would restyle the whole hero in each frame
+      rail.current.style.transform = `translate3d(0, ${scrollY * 0.2}px, 0)`;
+      rail.current.style.opacity = 1 - scrollY / innerHeight * 2;
     };
     const point = ({ clientX, clientY }) => Object.assign(stage, { x: (0.5 - clientX / innerWidth) * 1.2, y: (0.5 - clientY / innerHeight) });
     scroll();
@@ -105,12 +102,15 @@ export default function Hero({ covered }) {
   let count = 0;
   const caption = SLIDES[words.slide];
   return (
-    <section ref={hero} className="hero intro" data-still={still}>
+    <section className="hero intro" data-still={still}>
       <h1 className="sr-only">Dineflows turns a photo of a paper menu into a live table-ordering website for restaurants</h1>
-      <div className="slides" aria-hidden="true">
-        {SLIDES.map(({ title, shift }, slide) => (
+      <div ref={all} className="slides" aria-hidden="true">
+        {SLIDES.map(({ title, photo }, slide) => (
           <div key={slide} ref={(element) => { slides.current[slide] = element; }} className="slide">
-            <div className="photo" style={{ "--shift": shift }}><Scene number={slide} /></div>
+            <picture className={`photo photo-${photo}`}>
+              <source media="(width <= 1000px) and (orientation: portrait)" srcSet={`./photos/${photo}-s.webp`} />
+              <img src={`./photos/${photo}.webp`} alt="" draggable="false" decoding="async" fetchPriority={slide ? "low" : "high"} />
+            </picture>
             <p className={`title ${title.length > 1 ? "title-two" : ""}`}>
               {title.map((line, row) => (
                 <span key={row} className={title.length > 1 ? "block" : undefined}>
@@ -122,11 +122,8 @@ export default function Hero({ covered }) {
         ))}
         <div ref={mist} className="mist" />
       </div>
-      <div className="top-bank" aria-hidden="true"><div className="steam steam-front" /></div>
-      <div className="bank" aria-hidden="true"><div className="steam steam-back" /><div className="steam steam-front" /></div>
-      <div className="melt" />
 
-      <div className="rail" role="group" aria-label="Choose a scene" style={{ "--k": THUMBS.findIndex(({ slide }) => slide === active) }}>
+      <div ref={rail} className="rail" role="group" aria-label="Choose a scene" style={{ "--k": THUMBS.indexOf(active) }}>
         <div className="lit" data-hidden={words.hidden}>
           <span className="halo" style={{ "--r": "5vw" }} /><span className="halo" style={{ "--r": "10.8vw" }} />
           <span className="connector" />
@@ -138,8 +135,8 @@ export default function Hero({ covered }) {
             </div>
           </div>
         </div>
-        {THUMBS.map(({ slide, art, view }, i) => (
-          <button key={art} type="button" className="thumb" style={{ "--n": i }} aria-pressed={slide === active} aria-label={SLIDES[slide].name} onClick={() => go(slide)}><Art id={art} view={view} /></button>
+        {THUMBS.map((slide, i) => (
+          <button key={slide} type="button" className="thumb" style={{ "--n": i }} aria-pressed={slide === active} aria-label={SLIDES[slide].name} onClick={() => go(slide)}><img src={`./photos/${SLIDES[slide].photo}-t.webp`} alt="" draggable="false" /></button>
         ))}
         {!calm() && (
           <button type="button" onClick={() => setPaused(!paused)} aria-label={paused ? "Play the scenes" : "Pause the scenes"} className="relative z-1 grid size-11 shrink-0 place-items-center rounded-full bg-white/75 text-ink transition-colors hover:bg-white">

@@ -8,23 +8,23 @@ One page that shows what Dineflows does and who made it. A visitor should think:
 ## Decisions
 - **Place:** `landing/`, apart from the app. It builds to one `index.html` with fonts, styles and scripts inside, and a `photos` folder next to it.
 - **Stack:** Vite, React, Tailwind 4 and shadcn/ui. React is only in this folder. The app in `web/` stays without it.
-- **Pictures:** the hero and the detail pages are drawn in code. The scroll section uses free photos and real screens of the app. The steam is a texture computed in the browser. Marlo is the drawing from `web/public/bot/`.
+- **Pictures:** free photos and real screens of the app, everywhere. Only Marlo in the footer is drawn, and he comes from `web/public/bot/`. The drawings of the first version are gone, because they looked computer-made.
 - **Look:** peach `#f7d9c6` to `#fdf0e7`, mauve sunset, Urbanist and Gilda Display, as in the prompt. From `theme.css`: terracotta `#C2410C` for the main button, teal `#0F766E` for staff, the status colours, and the eight-pointed jali star.
 - **No files from other companies:** the fonts are inside the page.
 - **No made-up facts:** no ratings, reviews, prices of Dineflows, bookings or customers.
 - **Motion:** in the scroll section one push is one page, because that was asked for. Nowhere else does motion touch the scrolling. It stops with "reduce motion", and the moving hero has a pause button.
 
 ## The page
-1. **Nav.** Logo, "How it works", "Team", and a GitHub pill. Clear over the hero, solid peach after 30% of the screen height.
+1. **Nav.** Logo, "How it works", "Team", and a GitHub pill. Clear over the hero, in the colours of each scroll page, solid peach after them.
 2. **Hero.** Three scenes, changed by a misty wipe from right to left:
 
-   | # | Title | Scene | Caption | Lit thumbnail |
+   | # | Title | Photo | Caption | Lit thumbnail |
    |---|---|---|---|---|
-   | 1 | FROM PAPER TO PLATE | Riverside city at sunset, a paper menu and a phone on a terrace wall | Meet Dineflows | bottom, menu |
-   | 2 | ORDER AT THE TABLE | Dining room with jali screens, open to the sunset, a QR stand on each table | For the guests | middle, QR code |
-   | 3 | KITCHEN / IN SYNC | Kitchen pass from below, with order tickets, pans and lamps | For the kitchen | top, tickets |
+   | 1 | FROM PAPER TO PLATE | Brass bowls of curry and rice, standing on a printed paper menu | Meet Dineflows | bottom |
+   | 2 | ORDER AT THE TABLE | Friends at a candlelit table in the evening | For the guests | middle |
+   | 3 | KITCHEN / IN SYNC | A cook, a steel steamer and a wide pan of curry | For the kitchen | top |
 
-   Three round thumbnails on thin rings at 85.5% of the width. The clouds of the prompt are steam here. One white bar holds one sentence and one button, **See how it works**.
+   Three round thumbnails on thin rings at 85.5% of the width. One white bar holds one sentence and one button, **See how it works**.
 3. **One meal, start to finish.** Eight full-screen pages in the order of a visit: menu photo, table code, Marlo, order, kitchen, games, split bill, loyalty card. Each page locks, and the next one takes its place. See "The scroll section".
 4. **Detail page.** It opens from **Look closer** on a page. Between details the picture flies from the card. Three square close-ups move the main picture to that spot. Name, text, four facts, a GitHub button and the next four cards. The bill page has a working split with the app's own rule. Each detail has its own address, so Back works.
 5. **Team.** Shahid Malek and Saad Shaikh, each with LinkedIn, GitHub and résumé. Links that are not known yet show "soon" and are not clickable. They are filled in `src/team.js`.
@@ -43,11 +43,13 @@ The answers of the user: free photos and the real app; "hot and loud"; all three
 | The kitchen knows | Heat | The ticket flies from the phone to the kitchen screen | Fire | Slides up |
 | Play while you wait | Play | The wheel of the app spins | Mint | Slanted wipe |
 | Split the bill | Relief | The bill tears into three shares | Tomato | Slides up |
-| Come back for the stamp | Warm goodbye | The card turns over | Plum | Circle opens |
+| Come back for the stamp | Warm goodbye | The card turns over, and the sixth star lands on it | Plum | Circle opens |
 
-- The three big moments (menu, kitchen, bill) keep their page locked for one screen more. So there are 11 stops for 8 pages.
+- The big moments (menu, kitchen, bill, stamp) keep their page locked for one screen more. So there are 12 stops for 8 pages.
 - Everything follows the scroll position, in both directions. CSS does the movement, from three numbers for each page.
-- Fingers and keys use the scroll stops of the browser. A mouse wheel cannot: one tick is too short, and the browser jumps back. So `src/pages.js` turns one push into one page (1 second, 1.8 for a big moment). Zoom, sideways scrolling and the detail pages are left alone.
+- Fingers and keys use the scroll stops of the browser. A mouse wheel cannot: one tick is too short, and the browser jumps back. So `src/pages.js` turns one push into one page. Zoom, sideways scrolling and the detail pages are left alone.
+- **It must feel light.** The first version moved on a fixed curve that began slowly. A push showed only after 0.23 to 0.38 seconds, and the next push had to wait. Now a spring pulls the page: it shows after about 0.07 seconds, slows down softly, and a new push on the way (also back) changes its direction without a jerk.
+- What moves has its own layer, shadows are simple box shadows, and the hero moves without restyling. In Chrome at double resolution that is 60 pictures a second with none dropped.
 - On a low screen (under 600 px) and with "reduce motion" nothing locks. The pages are normal sections that show the end of their scene.
 - The screens were photographed in the running app with made-up orders. The photos in them are free photos too.
 

@@ -1,26 +1,31 @@
 // One push of the mouse wheel or the trackpad moves one page. Fingers and keys do not need this: for them the browser stops at each page.
-import { ease, isNewPush, nextPlace } from "./rules.js";
+import { isNewPush, nextPlace, spring } from "./rules.js";
 
-const MOVE = 1000, MOMENT = 1800; // ms to the next page, and for the big moment of a page that stays
+const PULL = 9, MOMENT = 5.5; // how strongly the next page pulls: a big moment of a page that stays is slower
+const REST = 420; // ms in which one push counts only once
 
 /** Starts to listen. Gives back a function that stops. */
 export function lockWheel() {
   const page = document.documentElement;
-  let last = null, frame = 0;
+  let last = null, pushed = 0, frame = 0, to = 0;
 
   const places = (which) => [...document.querySelectorAll(which)]
     .map((stop) => Math.min(Math.round(stop.getBoundingClientRect().top + scrollY), page.scrollHeight - innerHeight));
 
-  const stop = () => { cancelAnimationFrame(frame); frame = 0; page.style.scrollSnapType = ""; };
+  const stop = () => { cancelAnimationFrame(frame); frame = 0; page.style.scrollSnapType = page.style.scrollBehavior = ""; };
 
-  const moveTo = (to) => {
-    const from = scrollY, began = performance.now();
-    const time = places(`.stop[id$="-1"]`).some((end) => Math.abs(end - Math.max(from, to)) < 2) ? MOMENT : MOVE;
+  /** Goes to `to`. A push on the way changes `to`, and the movement goes on from where it is. */
+  const move = (from, moments) => {
+    let now = { at: from, speed: 0 }, before = performance.now();
     page.style.scrollSnapType = "none"; // or the browser would jump to the nearest page in each frame
-    const step = (now) => {
-      const part = Math.min(Math.max((now - began) / time, 0), 1);
-      scrollTo({ top: from + (to - from) * ease(part), behavior: "instant" });
-      if (part < 1) frame = requestAnimationFrame(step); else stop();
+    page.style.scrollBehavior = "auto";
+    const step = (time) => {
+      const inMoment = moments.some((end) => now.at > end - innerHeight - 2 && now.at < end + 2 && to > end - innerHeight - 2 && to < end + 2);
+      now = spring(now, to, inMoment ? MOMENT : PULL, Math.min(Math.max(time - before, 0), 50)); // after a hiccup, go on and do not jump
+      before = time;
+      const there = Math.abs(to - now.at) < 0.5 && Math.abs(now.speed) < 20;
+      scrollTo(0, there ? to : now.at);
+      if (there) stop(); else frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
   };
@@ -29,14 +34,16 @@ export function lockWheel() {
     if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.target.closest("[role=dialog]")) return; // zoom, sideways, a detail page
     if (!frame && getComputedStyle(page).scrollSnapType === "none") return; // a low screen, or reduced motion
     const push = { delta: event.deltaY * (event.deltaMode ? 40 : 1), time: event.timeStamp };
-    const isNew = isNewPush(last, push);
+    const isNew = isNewPush(last, push) && push.time - pushed > REST;
     last = push;
     const all = [0, ...places(".stop, #team")];
-    const to = nextPlace(all, scrollY, Math.sign(push.delta));
-    // Under the last place, in the team section, the page scrolls as usual.
-    if (to === undefined || (scrollY > all.at(-1) + 1 && !frame)) return;
+    const next = nextPlace(all, frame ? to : scrollY, Math.sign(push.delta));
+    if (!frame && (next === undefined || scrollY > all.at(-1) + 1)) return; // the end, or in the team section: the page scrolls as usual
     event.preventDefault();
-    if (isNew && !frame) moveTo(to);
+    if (!isNew || next === undefined) return;
+    pushed = push.time;
+    to = next;
+    if (!frame) move(scrollY, places(`.stop[id$="-1"]`));
   };
 
   const ends = ["keydown", "pointerdown"];

@@ -28,7 +28,7 @@ export function goToPage(id) {
 
 /** One full screen for each feature. CSS locks each page at the top, and the next one takes its place. */
 export default function Meal({ open }) {
-  const pages = useRef(null);
+  const pages = useRef(null), track = useRef(null);
 
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -38,14 +38,16 @@ export default function Meal({ open }) {
       const locks = getComputedStyle(all[0]).position === "sticky"; // not on a low screen, where CSS shows the end of each scene
       const seen = -pages.current.getBoundingClientRect().top / all[0].offsetHeight;
       PAGES.forEach((page, n) => {
+        all[n].dataset.near = Math.abs(seen - page.start - page.extra / 2) < 1.7 + page.extra / 2; // only these may use memory of the graphics card
         const place = locks ? pagePlace(seen, page.start, page.extra) : { coming: 0, play: 1, leaving: 0 };
+        if (n === PAGES.length - 1) place.leaving = 0; // no page comes over the last one, it just scrolls away
         const now = Object.values(place).join();
         if (last[n] === now) return; // most pages do not move
         last[n] = now;
         for (const [name, value] of Object.entries(place)) all[n].style.setProperty(`--${name}`, value);
       });
       const at = PAGES.findLastIndex((page) => page.start <= seen + (page.enter === "slide" ? 0.06 : 0.5));
-      pages.current.style.setProperty("--at", Math.max(at, 0));
+      track.current.style.setProperty("--at", Math.max(at, 0));
       // The nav takes the colours of the page below it, until the last page has gone.
       if (at >= 0 && locks && seen < start - 0.9) document.documentElement.dataset.tone = PAGES[at].tone;
       else delete document.documentElement.dataset.tone;
@@ -69,11 +71,11 @@ export default function Meal({ open }) {
     <section className="meal relative z-11" aria-labelledby="how-title">
       <div className="meal-head">
         <h2 id="how-title" className="font-serif text-[clamp(26px,2.9vw,42px)] leading-tight">One meal, start to finish</h2>
-        <p className="mt-1.5 text-[16px] font-medium text-muted max-[640px]:hidden">Eight things happen between the photo and the last stamp.</p>
+        <p className="mt-1.5 text-[16px] font-medium text-white/85 max-[640px]:hidden">Eight things happen between the photo and the last stamp.</p>
       </div>
       <div id="how" ref={pages} className="relative">
         {STOPS.map(({ key, at }) => <i key={key} id={`stop-${key}`} className="stop" style={{ "--n": at }} />)}
-        <div className="track" aria-hidden="true"><i>{PAGES.map(({ id }) => <b key={id} />)}</i></div>
+        <div ref={track} className="track" aria-hidden="true"><i>{PAGES.map(({ id }) => <b key={id} />)}</i></div>
         <ol>
           {PAGES.map(({ id, name, line, who, extra, enter, tone, Scene }) => (
             <li key={id} className="page" data-card={id} data-enter={enter} data-tone={tone} style={{ "--extra": extra }} onFocus={focus(id)}>

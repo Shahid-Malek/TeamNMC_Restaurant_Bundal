@@ -6,7 +6,7 @@ import { REPO } from "./team.js";
 export default function Nav({ onHome }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const look = () => setScrolled(scrollY > innerHeight * 0.3);
+    const look = () => setScrolled(scrollY > innerHeight * 0.97);
     look();
     addEventListener("scroll", look, { passive: true });
     return () => removeEventListener("scroll", look);

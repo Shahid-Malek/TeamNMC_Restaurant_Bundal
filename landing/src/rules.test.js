@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dice, ease, isNewPush, lookAt, nextPlace, nextSlide, pagePlace, rupees, splitBill, wipeMask } from "./rules.js";
+import { ease, isNewPush, lookAt, nextPlace, nextSlide, pagePlace, rupees, splitBill, spring, wipeMask } from "./rules.js";
 
 test("the wipe starts with the new scene hidden and ends with all of it", () => {
   assert.equal(wipeMask(0), "linear-gradient(to left, #000 -35%, rgb(0 0 0 / 0.6) -17.5%, transparent 0%)");
@@ -41,11 +41,6 @@ test("a close-up at the side never shows what is outside the picture", () => {
   assert.equal(lookAt({ x: 300, y: 200, size: 100 }, picture).x, 400 - 400 / 3);
 });
 
-test("the drawn city is the same on every visit", () => {
-  const one = dice(7), two = dice(7);
-  assert.deepEqual([one(), one()], [two(), two()]);
-});
-
 test("a page comes in, locks, and then goes back under the next one", () => {
   assert.deepEqual(pagePlace(0, 0), { coming: 0, play: 1, leaving: 0 }); // locked, and nothing more to play
   assert.deepEqual(pagePlace(1.25, 2), { coming: 0.75, play: 1, leaving: 0 });
@@ -78,4 +73,29 @@ test("one push of the wheel is one page", () => {
   assert.equal(isNewPush(push(60, 1000), push(-8, 1016)), true); // the other way
   assert.equal(isNewPush(push(3, 1000), push(3, 1300)), true); // after a rest
   assert.equal(isNewPush(push(100, 1000), push(100, 1050)), true); // a mouse wheel that keeps turning
+});
+
+/** Runs the spring for this many ms and gives every place it was at. */
+const run = (state, to, pull, ms, step = 1000 / 60) => {
+  const places = [];
+  for (let t = 0; t < ms; t += step) places.push((state = spring(state, to, pull, step)).at);
+  return { state, places };
+};
+
+test("a page moves at once, does not pass its place, and comes to rest", () => {
+  const { state, places } = run({ at: 0, speed: 0 }, 800, 9, 1200);
+  assert.ok(places[5] > 80, `after 0.1 s it is at ${places[5]}`); // the old way needed a quarter of a second for 20
+  assert.ok(places.every((place, i) => place <= 800 && place >= (places[i - 1] ?? 0)));
+  assert.ok(800 - state.at < 1);
+});
+
+test("a second push in the middle keeps the speed", () => {
+  const { state } = run({ at: 0, speed: 0 }, 800, 9, 150);
+  const next = spring(state, 1600, 9, 1);
+  assert.ok(Math.abs(next.speed - state.speed) < state.speed * 0.1);
+});
+
+test("the way is the same on a slow and on a fast screen", () => {
+  const at = (step) => run({ at: 0, speed: 0 }, 800, 9, 300, step).state.at;
+  assert.ok(Math.abs(at(1000 / 30) - at(1000 / 120)) < 25);
 });
