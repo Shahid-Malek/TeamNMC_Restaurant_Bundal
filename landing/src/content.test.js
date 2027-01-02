@@ -27,10 +27,20 @@ test("every close-up is inside the part of the picture that a detail shows", () 
   }
 });
 
-test("both makers have all three links, each one real or empty", () => {
+test("both makers have LinkedIn and GitHub. A résumé may still be missing", () => {
   assert.deepEqual(TEAM.map(({ name }) => name), ["MD. SHAHID MALEK", "SAAD SHAIKH"]);
   for (const { links } of TEAM) {
     assert.deepEqual(links.map(({ label }) => label), ["LinkedIn", "GitHub", "Résumé"]);
-    for (const { href } of links) assert.match(href, /^($|https:\/\/)/);
+    assert.match(links[0].href, /^https:\/\/www\.linkedin\.com\/in\/[a-z-]+$/);
+    assert.match(links[1].href, /^https:\/\/github\.com\/[\w-]+$/);
+    assert.match(links[2].href, /^($|https:\/\/)/);
+  }
+});
+
+test("the team page has something to say about both makers", () => {
+  for (const { name, role, built, work } of TEAM) {
+    assert.ok(role && built.length >= 3, name);
+    assert.equal(work.length, 3, name);
+    for (const { title, text, href } of work) assert.ok(title && text && href.startsWith("https://"), title);
   }
 });

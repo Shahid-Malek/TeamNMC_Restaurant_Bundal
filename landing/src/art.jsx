@@ -1,8 +1,6 @@
 import { useId } from "react";
 import back from "../../web/public/bot/back.svg";
 import bowl from "../../web/public/bot/bowl.svg";
-import eyes from "../../web/public/bot/eyes.svg";
-import mouth from "../../web/public/bot/mouth.svg";
 import steam from "../../web/public/bot/steam.svg";
 
 /** The eight-pointed star of the app, 64 x 64. */
@@ -106,4 +104,4 @@ export function Art({ id, view = "0 0 406 536" }) {
 /** The soft shadow of all pictures. Once on the page. */
 export const Defs = () => <svg width="0" height="0" className="absolute" aria-hidden="true"><filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9" /></filter></svg>;
 
-export { back, bowl, eyes, mouth, steam };
+export { back, bowl, steam };

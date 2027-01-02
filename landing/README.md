@@ -1,6 +1,6 @@
 # Dineflows landing page
 
-One page about Dineflows, apart from the app in `web/`. It builds to `dist/`: one `index.html` with the fonts, styles and scripts inside, and a `photos` folder. **Upload the whole `dist/` folder.** Any plain host can serve it.
+Two pages about Dineflows, apart from the app in `web/`: `index.html`, and `team.html` about the two makers. They build to `dist/`, each with its fonts, styles and scripts inside, next to a `photos` folder. **Upload the whole `dist/` folder.** Any plain host can serve it.
 
 You need Node.js 22.23.4 or newer.
 
@@ -11,13 +11,15 @@ You need Node.js 22.23.4 or newer.
 | Build it | `npm run build` |
 | Test it | `npm test` |
 
-## Put in your links
-Open `src/team.js` and put the LinkedIn and résumé addresses between the quotes, starting with `https://`. Until then those buttons say "soon" and cannot be clicked.
+## Put in your résumé
+Open `src/team.js` and put the address between the quotes, starting with `https://`. Until then the button has a "Soon" badge and cannot be clicked. The words of the team page are in the same file.
 
 ## Where things are
 | File | What |
 |---|---|
-| `src/team.js` | The two makers and their links |
+| `src/team.js` | The two makers: links, what they built, other projects |
+| `src/TeamPage.jsx`, `team.html` | The team page |
+| `src/Marlo.jsx` | Marlo and the list of faces that Marlo makes |
 | `src/features.js` | The words of the eight features. Every statement comes from the README or `SPEC.md` of the project |
 | `src/Meal.jsx`, `src/stages.jsx` | The eight pages that lock, and what each one shows |
 | `src/pages.js` | One push of the wheel is one page. `PULL` and `MOMENT` set how quick |

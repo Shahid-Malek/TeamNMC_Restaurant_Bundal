@@ -6,7 +6,7 @@ Approved on 1 January 2027. Section 3 was redone the same day as pages that lock
 One page that shows what Dineflows does and who made it. A visitor should think: "One photo, and the whole restaurant runs from it." There is no live demo, so the page never offers one.
 
 ## Decisions
-- **Place:** `landing/`, apart from the app. It builds to one `index.html` with fonts, styles and scripts inside, and a `photos` folder next to it.
+- **Place:** `landing/`, apart from the app. It builds to `index.html` and `team.html`, each with fonts, styles and scripts inside, and a `photos` folder next to them.
 - **Stack:** Vite, React, Tailwind 4 and shadcn/ui. React is only in this folder. The app in `web/` stays without it.
 - **Pictures:** free photos and real screens of the app, everywhere. No photo shows a person: only dishes, tables and kitchens. Only Marlo in the footer is drawn, and he comes from `web/public/bot/`. The drawings of the first version are gone, because they looked computer-made.
 - **Look:** peach `#f7d9c6` to `#fdf0e7`, mauve sunset, Urbanist and Gilda Display, as in the prompt. From `theme.css`: terracotta `#C2410C` for the main button, teal `#0F766E` for staff, the status colours, and the eight-pointed jali star.
@@ -27,7 +27,8 @@ One page that shows what Dineflows does and who made it. A visitor should think:
    The words stand below, on a dark shade: the title, one line, and one button, **See how it works**. Nothing else is on the button. Three round thumbnails choose a scene, and a chosen scene stays. Nothing follows the mouse, there is no pause button, and the hero scrolls freely.
 3. **One meal, start to finish.** Eight full-screen pages in the order of a visit: menu photo, table code, Marlo, order, kitchen, games, split bill, loyalty card. Each page locks, and the next one takes its place. See "The scroll section".
 4. **Detail page.** It opens from **Look closer** on a page. Between details the picture flies from the card. Three square close-ups move the main picture to that spot. Name, text, four facts, a GitHub button and the next four cards. The bill page has a working split with the app's own rule. Each detail has its own address, so Back works.
-5. **Team.** MD. SHAHID MALEK and SAAD SHAIKH, in capitals, each with LinkedIn, GitHub and résumé. Links that are not known yet show "soon" and are not clickable. They are filled in `src/team.js`. At the end stands a round button with an arrow that keeps rising. It leads back to the top. There is no footer text.
+5. **Team.** MD. SHAHID MALEK and SAAD SHAIKH, in capitals, each with LinkedIn, GitHub and résumé. A link that is not known yet has a "Soon" badge and is not clickable. They are filled in `src/team.js`. At the end stands a round button with an arrow that keeps rising. It leads back to the top. There is no footer text. Next to it Marlo makes faces: blinks, winks, looks aside, is amazed, laughs, rolls the eyes. Marlo starts when somebody can see it, and keeps still with "reduce motion".
+6. **Team page** (`team.html`, a page of its own, behind "Team" in the nav). Two paper menus on turmeric, like the one of the first scroll page. Each one says what the person built here, taken from the commits, and shows three public projects. No studies, jobs or numbers that we could not check.
 
 ## The scroll section
 The answers of the user: free photos and the real app; "hot and loud"; all three big moments, each on its own page; separate scenes and not one journey.

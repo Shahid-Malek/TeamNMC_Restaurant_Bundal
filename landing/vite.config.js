@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), viteSingleFile()], // one index.html with everything in it, for any plain host
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), viteSingleFile()], // one file with everything in it, for any plain host
+  // That works for one page at a time, so `npm run build` runs twice. The second run adds team.html.
+  build: mode === "team" ? { rollupOptions: { input: "team.html" }, emptyOutDir: false, copyPublicDir: false } : {},
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-});
+}));

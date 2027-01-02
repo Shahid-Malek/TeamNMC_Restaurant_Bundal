@@ -42,6 +42,8 @@ export default function App() {
     show(id, from);
   }
 
+  useEffect(() => { if (location.hash === "#how") document.getElementById("how").scrollIntoView({ behavior: "instant" }); }, []); // from team.html
+
   useEffect(() => {
     const back = () => show(inAddress());
     addEventListener("popstate", back);
