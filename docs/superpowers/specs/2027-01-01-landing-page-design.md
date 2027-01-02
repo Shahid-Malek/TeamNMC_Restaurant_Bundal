@@ -22,7 +22,7 @@ One page that shows what Dineflows does and who made it. A visitor should think:
    |---|---|---|
    | 1 | FROM PAPER TO PLATE | A full table from above: curry, naan, yellow rice |
    | 2 | ORDER AT THE TABLE | A paratha and samosas on a blue table |
-   | 3 | KITCHEN IN SYNC | Steel bowls of tomato, onion and herbs, ready to cook |
+   | 3 | KITCHEN IN SYNC | A wok on a restaurant stove, full of flames |
 
    The words stand below, on a dark shade: the title, one line, and one button, **See how it works**. Nothing else is on the button. Three round thumbnails choose a scene, and a chosen scene stays. Nothing follows the mouse, there is no pause button, and the hero scrolls freely.
 3. **One meal, start to finish.** Eight full-screen pages in the order of a visit: menu photo, table code, Marlo, order, kitchen, games, split bill, loyalty card. Each page locks, and the next one takes its place. See "The scroll section".

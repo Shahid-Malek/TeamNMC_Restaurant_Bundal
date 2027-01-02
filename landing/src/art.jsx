@@ -62,7 +62,7 @@ const Order = () => <><Photo name="tikka" x={-420} y={-20} width={1000} height={
 
 const Kitchen = () => (
   <>
-    <Photo name="prep" x={-250} width={881} height={536} />
+    <Photo name="wok" x={-440} width={1053} height={536} />
     <Shade x={12} y={108} width={382} height={238} rx={11} />
     <rect x={10} y={92} width={386} height={252} rx={11} fill="#0c0b0d" stroke="#6b656c" strokeWidth=".8" />
     <Photo name="app-kitchen-after" x={16} y={98} width={374} height={240.9} />

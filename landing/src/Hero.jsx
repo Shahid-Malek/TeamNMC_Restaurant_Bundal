@@ -5,7 +5,7 @@ import { ease, nextSlide, wipeMask } from "./rules.js";
 const SLIDES = [
   { photo: "spread", title: ["From paper", "to plate"], name: "Meet Dineflows", text: "Your paper menu, turned into a site that guests order from" },
   { photo: "samosa", title: ["Order at", "the table"], name: "For the guests", text: "Scan the code, pick the dishes, split the bill. No app and no login" },
-  { photo: "prep", title: ["Kitchen", "in sync"], name: "For the kitchen", text: "Every order on one screen, seconds after it is sent" },
+  { photo: "wok", title: ["Kitchen", "in sync"], name: "For the kitchen", text: "Every order on one screen, seconds after it is sent" },
 ];
 
 const WIPE = 1250, STAY = 5200; // milliseconds

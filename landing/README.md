@@ -39,7 +39,7 @@ All from Unsplash, free to use also for a business and without naming the source
 |---|---|
 | `spread` | https://unsplash.com/photos/gNgQzetQsmw |
 | `samosa` (wide file mirrored) | https://unsplash.com/photos/ACVu-cqSmw4 |
-| `prep` (people cut off) | https://unsplash.com/photos/5Pb1geHI0uk |
+| `wok` (brighter, mirrored, people cut off) | https://unsplash.com/photos/bbnuPWvdONg |
 | `paper` (people cut off) | https://unsplash.com/photos/aVCyDXjU5rs |
 | `thali` | https://unsplash.com/photos/wClFKcjhNcI |
 | `dal` | https://unsplash.com/photos/bSnw2hGdmHo |
