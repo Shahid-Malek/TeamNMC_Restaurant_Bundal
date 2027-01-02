@@ -67,7 +67,7 @@ FIXTURES = [
 def seed(con):
     con.execute(
         "INSERT INTO settings (id, name, wifi_name, wifi_password, review_url) VALUES (1, ?, ?, ?, ?)",
-        ("Restaurant Bundals", "Bundals-Guest", "welcome123", "https://www.google.com/maps"))
+        ("The Bestro Cafe", "Bestro-Guest", "welcome123", "https://www.google.com/maps"))
     con.executemany("INSERT INTO tables (id, label) VALUES (?, ?)",
                     [(n, f"Table {n}") for n in range(1, 7)])
     con.executemany(

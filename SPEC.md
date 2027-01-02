@@ -1,4 +1,6 @@
-# Restaurant Bundals: build spec (version 2, 10:05)
+# Dineflows: build spec
+
+Built as "Restaurant Bundal" at the Bundals hackathon on 30 December 2026.
 
 Version 2 changes: Wi-Fi shows after the QR scan, dish customisation, revenue calculator, and new ownership (one person builds the whole app, the other builds separate files).
 
@@ -32,10 +34,10 @@ A restaurant photographs its paper menu and gets a working table-ordering websit
 23. Light and dark mode
 24. A few easter eggs
 25. Search in the menu
-26. Menu helper: an animated buddy that suggests dishes with AI. The guest adds them to the cart
+26. Menu helper: Marlo, an animated buddy that suggests dishes with AI. The guest adds them to the cart
 
 Not today: email receipts, real payments, online two-player games, profit (needs dish costs).
-https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
+https://github.com/Shahid-Malek/Dineflows.git
 ## Stack
 - `backend/`: Python, FastAPI, SQLite (`sqlite3` from the standard library), one server process
 - `web/`: Astro static build with Tailwind and plain JavaScript
@@ -221,7 +223,7 @@ Each dish has an `options` list, stored as JSON text:
 - The AI is asked outside the database transaction, so orders never wait for it.
 - The chat is kept on the phone (`rb_chat`) and starts again with a new visit.
 - Suggestions show the dish photos. "Add all to cart" leaves out dishes where the guest has to choose something first. After an answer there are quick replies such as "Make it cheaper"; each one counts as a question.
-- The buddy is Bhaap, the steam that rises from a brass bowl. It is drawn in `web/public/bot/` as five SVG layers: back of the bowl, steam, eyes, mouth and bowl.
+- The buddy is Marlo, the steam that rises from a brass bowl. It is drawn in `web/public/bot/` as five SVG layers: back of the bowl, steam, eyes, mouth and bowl.
 - Error codes: `bot_off`, `bot_busy`, `bot_too_fast`, `bot_limit`, `bot_failed`
 
 ## Revenue calculator (owner panel)
@@ -480,8 +482,8 @@ Send the header `X-Pin: <pin>`. The PIN comes from the `STAFF_PIN` environment v
   "Category": {"id":1,"name":"Starters","image":""},
   "Offer": {"id":1,"title":"Drinks deal","detail":"","percent":20,"category":"Drinks","min_paise":0,"active":true},
   "OrderLine": {"menu_item_id":1,"qty":2,"choices":[{"group":"Size","choice":"Full"}],"note":"no onion"},
-  "Me": {"restaurant":"Restaurant Bundals","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"number":1,"people":2,"paid":[],"spun":false,"reward_percent":10,"reward_name":"Wheel discount","loyalty_percent":20,"loyalty":{"title":"Loyalty card","needed":8,"ground":"#134e4a","foil":"#fb923c","shape":"star"},"card":null,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","reason":null,"items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
-  "Card": {"id":"secret","number":12,"name":"Asha","restaurant":"Restaurant Bundals","stamps":5,"needed":8,"full":false,"percent":20,"wallet":false},
+  "Me": {"restaurant":"The Bestro Cafe","table":"Table 3","name":"Asha","open":true,"guests":["Asha","Ravi"],"number":1,"people":2,"paid":[],"spun":false,"reward_percent":10,"reward_name":"Wheel discount","loyalty_percent":20,"loyalty":{"title":"Loyalty card","needed":8,"ground":"#134e4a","foil":"#fb923c","shape":"star"},"card":null,"review_url":"https://...","orders":[{"id":5,"by":"Asha","status":"cooking","reason":null,"items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]}]},
+  "Card": {"id":"secret","number":12,"name":"Asha","restaurant":"The Bestro Cafe","stamps":5,"needed":8,"full":false,"percent":20,"wallet":false},
   "Bill": {"items":[{"name":"Paneer Tikka","choices":["Full"],"qty":2,"amount_paise":68000}],"subtotal_paise":68000,"discount_paise":6800,"discounts":[{"name":"Wheel discount","amount_paise":6800}],"gst":{"mode":"off","percent":5,"amount_paise":0},"total_paise":61200,"n":3,"locked":false,"shares":[{"no":1,"amount_paise":20400,"paid":false}],"can_pay":true,"closed":false},
   "KitchenOrder": {"id":5,"table":"Table 3","by":"Asha","status":"new","created_at":"...","items":[{"name":"Paneer Tikka","qty":2,"choices":["Full"],"note":"no onion"}]},
   "Floor": {"version":1,"style":"wood","width":1200,"height":800,"tables":[{"id":1,"label":"Table 1","x":140,"y":160,"seats":2,"shape":"round","seating":"chairs","angle":90,"open":false}],"fixtures":[{"kind":"door","x":200,"y":808,"w":120,"h":15,"angle":180}]},

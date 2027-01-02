@@ -1,4 +1,4 @@
-// The menu helper: Bhaap, an animated buddy, above the bottom bar, and a chat that suggests dishes.
+// The menu helper: Marlo, an animated buddy, above the bottom bar, and a chat that suggests dishes.
 // It lives outside #app, because that is rebuilt every time something at the table changes.
 import { draw, h, money, openDialog, picture, toast } from "./lib.js";
 
@@ -8,7 +8,7 @@ const KEPT = 20; // messages kept on this phone
 const EXAMPLES = ["Dinner for 4, veg and non-veg", "Something light", "Under ₹500 for 2"];
 const FOLLOW_UPS = ["Make it cheaper", "Less spicy", "Only veg"];
 
-/** Bhaap, the steam that rises from a brass bowl. Layers from back to front; styles.css moves them. */
+/** Marlo, the steam that rises from a brass bowl. Layers from back to front; styles.css moves them. */
 const layer = (part) => h("img", { class: `bot-${part}`, src: `/bot/${part}.svg`, alt: "", width: 144, height: 184, draggable: "false" });
 const buddy = () => h("span", { class: "bot", "data-mood": "idle", "aria-hidden": "true" },
   h("span", { class: "bot-shadow" }),
@@ -27,8 +27,8 @@ export function createBot(page) {
   let lists = []; // repaint the dishes on screen when a price, the stock or the cart changes
   let calmDown;
 
-  const button = h("button", { id: "bot", class: "bot-button", hidden: true, "aria-label": "Menu helper: get ideas for your table", onclick: open },
-    buddy(), h("span", { class: "bot-label" }, "Ask me"));
+  const button = h("button", { id: "bot", class: "bot-button", hidden: true, "aria-label": "Ask Marlo, the menu helper, for ideas", onclick: open },
+    buddy(), h("span", { class: "bot-label" }, "Ask Marlo"));
   document.body.append(button);
 
   function fresh() {
@@ -65,7 +65,7 @@ export function createBot(page) {
     });
     log = h("div", { class: "bot-log", tabindex: "0", role: "region", "aria-label": "Chat" });
     spoken = h("p", { class: "sr-only", role: "status" });
-    sheet = openDialog("Menu helper", h("div", { class: "flex min-h-0 grow flex-col" },
+    sheet = openDialog("Marlo", h("div", { class: "flex min-h-0 grow flex-col" },
       h("div", { class: "bot-stage" }, h("div", { class: "jali" }), buddy()),
       log, spoken,
       h("form", { class: "grid gap-2 border-t border-line py-3", onsubmit: send },
@@ -85,7 +85,7 @@ export function createBot(page) {
     const chips = (texts) => h("div", { class: "flex flex-wrap gap-2" }, texts.map((text) =>
       h("button", { class: "btn", onclick: page.asDiner(() => say(text)) }, text)));
     draw(log,
-      bubble("bot", "Hello! Tell me how many you are and what you feel like. I will suggest dishes from our menu."),
+      bubble("bot", "Hi, I am Marlo. Tell me how many you are and what you feel like. I will suggest dishes from our menu."),
       !last && chips(EXAMPLES),
       ...chat.messages.flatMap((message, n) => [bubble(message.role, message.text), message.items?.length > 0 && dishes(message, n),
         message.ask_staff && h("p", { class: "rounded-card bg-highlight p-3 font-semibold" },

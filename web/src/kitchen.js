@@ -218,7 +218,7 @@ function alertStaff() {
   const late = orders.filter((order) => isLate(order) && !isUnanswered(order));
   const key = [...unanswered, "/", ...late].map((order) => order.id ?? order).join(" ");
   const isNews = late.concat(unanswered).some((order) => !alerted.split(" ").includes(String(order.id)));
-  document.title = `${unanswered.length + late.length ? `(${unanswered.length + late.length} late) ` : ""}Kitchen | Restaurant Bundals`;
+  document.title = `${unanswered.length + late.length ? `(${unanswered.length + late.length} late) ` : ""}Kitchen | Dineflows`;
   if (key !== alerted) {
     draw(alerts, unanswered.length + late.length > 0 && h("section", { class: "sticky top-2 z-20 flex flex-wrap gap-x-8 gap-y-2 rounded-3xl bg-delayed px-5 py-2.5 text-on-delayed shadow-lg", role: "alert" },
       alertRow("Accept or reject now:", unanswered),

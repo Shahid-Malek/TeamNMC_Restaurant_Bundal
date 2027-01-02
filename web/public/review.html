@@ -44,7 +44,7 @@ function guestId() {
 }
 
 async function loadMe() {
-  if (DEMO) return { restaurant: 'Restaurant Bundals', review_url: 'https://www.google.com/search?q=Restaurant+Bundals+reviews' };
+  if (DEMO) return { restaurant: 'The Bestro Cafe', review_url: 'https://www.google.com/search?q=The+Bestro+Cafe+reviews' };
   const g = guestId();
   const res = await fetch('/api/me', { headers: g ? { 'X-Guest': g } : {} });
   const data = await res.json().catch(() => ({}));
