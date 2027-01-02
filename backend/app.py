@@ -1,4 +1,4 @@
-"""Restaurant Bundals API. Run from this folder: uvicorn app:app --host 0.0.0.0"""
+"""Dineflows API. Run from this folder: uvicorn app:app --host 0.0.0.0"""
 import io
 import json
 import secrets
@@ -48,7 +48,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="Restaurant Bundals", lifespan=lifespan, openapi_url=None)  # no public API manual
+app = FastAPI(title="Dineflows", lifespan=lifespan, openapi_url=None)  # no public API manual
 app.add_middleware(guard.Guard)
 
 

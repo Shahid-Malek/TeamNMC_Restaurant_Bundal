@@ -138,7 +138,7 @@ def certificates(tmp_path, monkeypatch):
                     "-keyout", tmp_path / "key.pem", "-out", tmp_path / "pass.pem"], check=True, capture_output=True)
     (tmp_path / "wwdr.pem").write_bytes((tmp_path / "pass.pem").read_bytes())
     monkeypatch.setattr("config.PASS_CERTS", tmp_path)
-    monkeypatch.setattr("config.PASS_TYPE_ID", "pass.test.bundals")
+    monkeypatch.setattr("config.PASS_TYPE_ID", "pass.test.dineflows")
     monkeypatch.setattr("config.APPLE_TEAM_ID", "TEAM123456")
     return tmp_path
 
@@ -163,7 +163,7 @@ def test_the_wallet_card_is_complete_and_signed(api, guest, certificates):
     drawn = (loyalty.PICTURES / "strip-3@3x.png").read_bytes()
     assert files.read("strip@3x.png") == drawn
     made = json.loads(files.read("pass.json"))
-    assert (made["passTypeIdentifier"], made["teamIdentifier"]) == ("pass.test.bundals", "TEAM123456")
+    assert (made["passTypeIdentifier"], made["teamIdentifier"]) == ("pass.test.dineflows", "TEAM123456")
     assert made["storeCard"]["headerFields"][0]["value"] == "3 of 8"
     assert made["barcodes"][0]["message"].endswith(f"/card/#{card['id']}")
     assert card["id"] not in made["serialNumber"]

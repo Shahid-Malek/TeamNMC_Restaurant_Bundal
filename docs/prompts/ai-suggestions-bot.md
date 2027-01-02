@@ -2,7 +2,7 @@ Build an AI suggestions bot for guests in our restaurant ordering app, on its ow
 
 A guest writes something like "Suggest dishes for a group of 4 adults, mixed veg and non-veg" and gets a short, sensible set of dishes from our real menu, with quantities and real prices, that they can add to their cart. The bot has an animated character made from my image.
 
-- Repository: https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
+- Repository: https://github.com/Shahid-Malek/Dineflows.git
 - Bot image on this laptop: [PASTE THE FULL PATH TO THE IMAGE HERE]
 
 If that path is still a placeholder, ask me for it before you start on the character. Look at the image before you design anything around it.

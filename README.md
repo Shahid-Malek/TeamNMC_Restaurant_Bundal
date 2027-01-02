@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🍽️ Restaurant Bundals
+# 🍽️ Dineflows
 
 **Turn a photo of a paper menu into a live table-ordering website.**
 
@@ -14,7 +14,7 @@ The kitchen and the owner see everything as it happens. No app to install and no
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?logo=tailwindcss&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
 
-Built by **Team NMC** at the Bundals hackathon.
+Built by **Team NMC**. Third place at the Bundals hackathon, as "Restaurant Bundal".
 
 [Features](#-features) · [Tech stack](#-tech-stack) · [How it works](#-how-it-works) · [Quick start](#-quick-start) · [Settings](#-settings) · [API](#-api) · [Tests](#-tests)
 
@@ -40,7 +40,7 @@ Built by **Team NMC** at the Bundals hackathon.
 - **Scan and order.** The QR code of an open table opens its menu straight away.
 - **Find a dish.** Search, veg and non-veg filters, price filters, Popular and Recommended marks.
 - **Make it yours.** Size, spice, extras and a note for the kitchen, with a live price.
-- **AI menu helper.** Bhaap, an animated steam buddy, suggests dishes for a wish such as "Dinner for 4, veg and non-veg". It understands budgets and diets, and answers in the guest's language.
+- **Marlo, the AI menu helper.** An animated buddy that suggests dishes for a wish such as "Dinner for 4, veg and non-veg". It understands budgets and diets, and answers in the guest's language.
 - **Follow the order** live, or call a waiter with one tap.
 - **Play while waiting.** Tic-tac-toe, snake, a reaction game, and a wheel that can win up to 10% off.
 - **Split the bill.** Everybody can pay their own share on their own phone.
@@ -73,6 +73,7 @@ Built by **Team NMC** at the Bundals hackathon.
 | **Backend** | [Python](https://www.python.org/), [FastAPI](https://fastapi.tiangolo.com/) | The API, and serving the finished website |
 | | [Uvicorn](https://github.com/Kludex/uvicorn) | Runs the app as one server process |
 | | [Pydantic](https://docs.pydantic.dev/) | Checks everything that phones and tablets send |
+| | [Pillow](https://python-pillow.org/) | Makes small WebP copies of dish photos for phones |
 | **Database** | [SQLite](https://www.sqlite.org/) | One file, 20 tables, no separate database server and no ORM |
 | **Frontend** | [Astro 7](https://astro.build/) | Builds the four pages into static files |
 | | [Tailwind CSS 4](https://tailwindcss.com/) | Styling, with all colours as tokens in `theme.css` |
@@ -137,8 +138,8 @@ You need **Python 3** (tested with 3.13), **Node.js 22.23.4 or newer** and Git. 
 **1. Get the code**
 
 ```bash
-git clone https://github.com/Shahid-Malek/TeamNMC_Restaurant_Bundal.git
-cd TeamNMC_Restaurant_Bundal
+git clone https://github.com/Shahid-Malek/Dineflows.git
+cd Dineflows
 ```
 
 **2. Make your settings file**
@@ -223,7 +224,7 @@ Without any AI key, everything except the menu scan and the menu helper still wo
 
 ## 🔌 API
 
-There are 46 endpoints under `/api`. These are the main ones:
+There are 48 endpoints under `/api`. These are the main ones:
 
 | Who | Header | Examples |
 |---|---|---|
@@ -249,7 +250,7 @@ backend/.venv/bin/python -m pytest -q backend
 cd web && npm test
 ```
 
-There are 320 backend tests and 5 web tests. They need no AI keys and cost nothing to run.
+There are 323 backend tests and 5 web tests. They need no AI keys and cost nothing to run.
 
 `backend/ai_test/compare.py` compares real AI services on a sample menu. It uses your keys, so it can cost money.
 

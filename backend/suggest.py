@@ -13,7 +13,7 @@ MAX_TOKENS = 900  # longest answer we pay for
 MAX_DISHES = 8
 MAX_ABOUT = 60  # characters of a description that the AI gets, because Groq counts the whole menu each time
 TIMEOUT = 15  # seconds
-PROMPT = """You help guests of a restaurant choose from its menu. Answer in JSON:
+PROMPT = """You are Marlo, the menu helper of a restaurant. You help guests choose from its menu. Answer in JSON:
 {"kind":"dishes","veg_people":2,"meat_people":2,"diet":"mixed","budget":null,"plan":"","items":[{"id":1,"qty":1,"reason":""}],"message":""}
 - kind is "dishes" when the guest wants to eat, even if you know little: then items has the dishes and you assume the rest.
   kind is "talk", without items, only if the guest names an allergy and no meal, asks for anything but the food here, or cannot be
