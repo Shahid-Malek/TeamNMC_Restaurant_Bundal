@@ -1,0 +1,29 @@
+{
+  "name": "dineflows-landing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --mode team",
+    "site": "npm run build && node -e \"fs.rmSync('.site',{recursive:true,force:true});fs.cpSync('dist','.site/dineflows',{recursive:true});fs.cpSync('_headers','.site/_headers')\"",
+    "deploy": "npm test && npm run site && npx wrangler@4 deploy",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/urbanist": "^6.0.2",
+    "@fontsource/gilda-display": "^6.0.2",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.98.0",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
