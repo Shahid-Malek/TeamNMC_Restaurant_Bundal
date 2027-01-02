@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && vite build --mode team",
+    "site": "npm run build && node -e \"fs.rmSync('.site',{recursive:true,force:true});fs.cpSync('dist','.site/dineflows',{recursive:true});fs.cpSync('_headers','.site/_headers')\"",
+    "deploy": "npm test && npm run site && npx wrangler@4 deploy",
     "test": "node --test"
   },
   "dependencies": {

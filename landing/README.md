@@ -11,6 +11,15 @@ You need Node.js 22.23.4 or newer.
 | Build it | `npm run build` |
 | Test it | `npm test` |
 
+## Put it online
+The page belongs at https://projects.shahidmalek.com/dineflows/, on Cloudflare. Sign in once with `npx wrangler@4 login`, then:
+
+```bash
+npm run deploy
+```
+
+It tests, builds and uploads. `wrangler.jsonc` takes only the path `/dineflows`, so other projects on the same address are left alone. `_headers` holds the security rules. The picture that LinkedIn and WhatsApp show is `public/preview.jpg`.
+
 ## Put in your résumé
 Open `src/team.js` and put the address between the quotes, starting with `https://`. Until then the button has a "Soon" badge and cannot be clicked. The words of the team page are in the same file.
 
