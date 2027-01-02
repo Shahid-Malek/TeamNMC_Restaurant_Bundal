@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ease, nextSlide, wipeMask } from "./rules.js";
 
@@ -43,8 +43,9 @@ export default function Hero({ covered }) {
     Object.assign(stage, { next: slide, wiped: 0, from: grown() });
   }
 
+  useLayoutEffect(() => settle(0), []); // before the first picture, or all scenes show on top of each other
+
   useEffect(() => {
-    settle(0);
     if (calm()) return;
     let last = performance.now(), frame;
     const move = (time) => {

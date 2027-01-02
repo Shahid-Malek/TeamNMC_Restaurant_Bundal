@@ -1,4 +1,5 @@
 import "./index.css";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,4 +49,5 @@ const TeamPage = () => (
   </>
 );
 
-createRoot(document.getElementById("root")).render(<TeamPage />);
+const root = createRoot(document.getElementById("root"));
+flushSync(() => root.render(<TeamPage />)); // as in main.jsx

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { opens, Ribbon } from "./Cards.jsx";
@@ -28,7 +28,8 @@ export function goToPage(id) {
 export default function Meal({ open }) {
   const pages = useRef(null), track = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => { // before the first picture, or a visitor from team.html sees the hero flash by
+    if (location.hash === "#how") pages.current.scrollIntoView({ behavior: "instant" });
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const all = [...pages.current.querySelectorAll(".page")];
     const last = [];

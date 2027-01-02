@@ -4,7 +4,7 @@ import { REPO } from "./team.js";
 
 /** `onHome` is set on a detail page, where the nav is always solid and the name leads back. `onTeam` is set on team.html. */
 export default function Nav({ onHome, onTeam }) {
-  const [scrolled, setScrolled] = useState(false);
+  const [scrolled, setScrolled] = useState(() => location.hash === "#how"); // from team.html the page starts below the hero
   useEffect(() => {
     const look = () => setScrolled(scrollY > innerHeight * 0.97);
     look();
